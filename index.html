@@ -134,7 +134,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.18';
+const VERSION = '3.19';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -144,6 +144,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.19', data: '04/12', titulo: 'Novos craques', itens: ['Novo craque: Jonas (Horizonte FC)', 'Novo craque: Vitinho (Looker Studio FC)'] },
   { v: '3.18', data: '04/12', titulo: 'Ranking só com semanas jogadas', itens: ['As setas do ranking semanal só passam pelas semanas que tiveram partidas Ranqueadas', 'Semana sem partidas mostra um aviso em vez das listas vazias'] },
   { v: '3.17', data: '04/12', titulo: 'Excluir conta com mais cuidado', itens: ['Quem entra só pelo Discord agora precisa digitar o nome no online para excluir a conta', 'Botões que ainda não podem ser usados aparecem apagados'] },
   { v: '3.16', data: '04/12', titulo: 'Escudo na aba', itens: ['O jogo ganhou um escudo: ele aparece na aba do navegador'] },
@@ -280,6 +281,14 @@ const CHARACTERS = [
   { id: 'filipinho', nome: 'Filipinho', time: 'Não Pode FC', pron: 'ele', corPrimaria: '#b3122e', corSecundaria: '#1f3d7a', corPele: '#f1cdb6',
     cabelo: { estilo: 'lateral', cor: '#6b4a30' }, acessorio: '',
     tracos: { oculos: { formato: 'retangular', cor: '#2e2e33' }, sobrancelhas: 'grossas', corSobrancelha: '#3a2618', olhos: 'apertados', barba: 'cheia', corPelos: '#6a4b33', bigode: 'fino', boca: 'dentes', labios: true, nariz: 1.05, orelhas: 1.05 },
+    goalSound: '' },
+  { id: 'jonas', nome: 'Jonas', time: 'Horizonte FC', pron: 'ele', corPrimaria: '#1c2f5e', corSecundaria: '#f28c28', corPele: '#f0c8ae',
+    cabelo: { estilo: 'degrade', cor: '#8a6d4a', mechas: '#c9a670' }, acessorio: '',
+    tracos: { sobrancelhas: 'grossas', corSobrancelha: '#5a4532', barba: 'cavanhaque', bigode: 'fino', corPelos: '#7a5a3c', queixo: 'fino', orelhas: 1.15, nariz: 1.2 },
+    goalSound: '' },
+  { id: 'vitinho', nome: 'Vitinho', time: 'Looker Studio FC', pron: 'ele', corPrimaria: '#5b2a86', corSecundaria: '#2ec4b6', corPele: '#f2c9b0',
+    cabelo: { estilo: 'lateral', cor: '#3b2a20' }, acessorio: '',
+    tracos: { sobrancelhas: 'finas', corSobrancelha: '#3b2a20', olhos: 'apertados', boca: 'dentes', corDentes: '#f6ecd0', rugas: true, barba: 'rala', corPelos: '#7a5e48', queixo: 'fino', nariz: 1.15, orelhas: 1.1 },
     goalSound: '' },
 ];
 
@@ -2935,7 +2944,11 @@ function loadScript(src, ms = 8000) {
 // ---------- Lista pública de salas (Firebase Realtime Database, via REST) ----------
 // Só guarda o "cartaz" de cada sala (nome, cadeado, status, regras); a partida continua direto pelo PeerJS.
 // Config pública do app da Web do Firebase (normal ficar no site); quem protege os dados são as regras do banco.
-const FIREBASE = { apiKey: 'AIzaSyAWIkXwltaSNy16MoqT3y8TNPidwwUMqY8', db: 'https://cervantes-fc-default-rtdb.firebaseio.com' };
+// No localhost o jogo usa o emulador do Firebase (projeto "demo", nunca toca a produção). ?prod no endereço força a produção.
+const FB_EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !/[?&]prod\b/.test(location.search);
+const FIREBASE = FB_EMU
+  ? { apiKey: 'demo-key', project: 'demo-cervantes-fc', db: 'http://127.0.0.1:9000', ns: '&ns=demo-cervantes-fc-default-rtdb' }
+  : { apiKey: 'AIzaSyAWIkXwltaSNy16MoqT3y8TNPidwwUMqY8', project: 'cervantes-fc', db: 'https://cervantes-fc-default-rtdb.firebaseio.com', ns: '' };
 const ROOM_STALE_MS = 45000, ROOM_BEAT_MS = 15000; // sala some da lista se o anfitrião passar 45 s sem dar sinal
 async function fetchT(url, opt = {}, ms = 8000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
@@ -2952,7 +2965,7 @@ const FB = {
     }
     return this.token;
   },
-  url(path, q = '') { return `${FIREBASE.db}/${path}.json?auth=${encodeURIComponent(this.token)}${q}`; },
+  url(path, q = '') { return `${FIREBASE.db}/${path}.json?auth=${encodeURIComponent(this.token)}${FIREBASE.ns}${q}`; },
   async req(path, method = 'GET', body, q) {
     await this.auth();
     const r = await fetchT(this.url(path, q), { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -3000,7 +3013,8 @@ const Account = {
       try {
         const [app, au] = await Promise.all([import(FIREBASE_SDK + 'firebase-app.js'), import(FIREBASE_SDK + 'firebase-auth.js')]);
         this.sdk = au;
-        this.auth = au.getAuth(app.initializeApp({ apiKey: FIREBASE.apiKey, authDomain: 'cervantes-fc.firebaseapp.com', projectId: 'cervantes-fc' }));
+        this.auth = au.getAuth(app.initializeApp({ apiKey: FIREBASE.apiKey, authDomain: FIREBASE.project + '.firebaseapp.com', projectId: FIREBASE.project }));
+        if (FB_EMU) au.connectAuthEmulator(this.auth, 'http://127.0.0.1:9099', { disableWarnings: true });
         await new Promise(res => au.onAuthStateChanged(this.auth, u => { this.changed(u); res(); }));
       } catch (e) { this.state = 'erro'; this._init = null; }
     })();
@@ -3044,6 +3058,8 @@ const Account = {
   async discord(mode) {
     if (!this.sdk || this.busy) return false;
     this.err = '';
+    // o Worker grava no banco de produção: no emulador o Discord fica desligado
+    if (FB_EMU) { this.err = 'O Discord não funciona no modo de teste. Use "Entrar com Google".'; return false; }
     const w = window.open('', 'cfc-discord', 'width=520,height=760'); // abre já no clique, senão o navegador bloqueia
     if (!w) { this.err = 'O navegador bloqueou a janela do Discord. Libere as janelas deste site e tente de novo.'; return false; }
     const n = this.poll = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
@@ -3637,7 +3653,7 @@ const Net = {
   inviteLink() { return `${location.origin}${location.pathname}#sala=${this.code}` + (this.roomPw ? '&senha=' + encodeURIComponent(this.roomPw) : ''); },
   async copyInvite() {
     const link = this.inviteLink();
-    try { await navigator.clipboard.writeText(link); this.showFlash('Convite copiado! Cole no WhatsApp ou onde quiser.'); }
+    try { await navigator.clipboard.writeText(link); this.showFlash('Convite copiado!'); }
     catch (e) { this.showFlash('Copie o convite: ' + link, 12); }
   },
   showFlash(t, s = 4) { this.flash = t; this.flashT = performance.now() + s * 1000; },

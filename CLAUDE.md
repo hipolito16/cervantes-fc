@@ -41,6 +41,8 @@ Textos de Novidades:
 - O login anônimo do Firebase está desligado: o banco só aceita contas Google e Discord.
 - Lista de salas no Firebase Realtime Database (projeto `cervantes-fc`). Regras publicadas no console; a cópia está em `database.rules.json`. A senha da sala é conferida pelo anfitrião e nunca vai ao Firebase.
 - Queda: pausa "Reconectando…" por até 15 s, depois W.O. O replay dos gols é sincronizado entre os dois.
+- **Produção com dados reais (desde 04/12/2026):** o banco e as contas do Firebase têm partidas reais. Nunca apagar dados nem criar contas ou partidas de teste nele. Mudanças nas regras do banco ou no Worker valem na hora para todo mundo: conferir com cuidado.
+- **Testes locais com o emulador do Firebase:** no localhost o jogo usa sozinho o emulador (`FB_EMU`): projeto `demo-cervantes-fc`, banco em 127.0.0.1:9000 e login em 127.0.0.1:9099, com as regras de `database.rules.json` (config em `firebase.json`). Projeto "demo" nunca acessa a produção. `?prod` no endereço local força a produção (evitar). No emulador o Discord fica desligado, porque o Worker grava no banco real; o "Entrar com Google" abre contas falsas do emulador. Os dados somem quando o emulador é desligado. O emulador exige Java 21 ou mais novo.
 - Configurações de conta, pagamento e alertas de cobrança (Cloudflare, Firebase) são decisão do usuário.
 
 ## Campeonato
