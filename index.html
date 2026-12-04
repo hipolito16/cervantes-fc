@@ -134,7 +134,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.17';
+const VERSION = '3.18';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -144,6 +144,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.18', data: '04/12', titulo: 'Ranking só com semanas jogadas', itens: ['As setas do ranking semanal só passam pelas semanas que tiveram partidas Ranqueadas', 'Semana sem partidas mostra um aviso em vez das listas vazias'] },
   { v: '3.17', data: '04/12', titulo: 'Excluir conta com mais cuidado', itens: ['Quem entra só pelo Discord agora precisa digitar o nome no online para excluir a conta', 'Botões que ainda não podem ser usados aparecem apagados'] },
   { v: '3.16', data: '04/12', titulo: 'Escudo na aba', itens: ['O jogo ganhou um escudo: ele aparece na aba do navegador'] },
   { v: '3.15', data: '04/12', titulo: 'Entrar com Discord', itens: ['Agora dá para entrar no online com a sua conta do Discord', 'No Perfil, use "Vincular Google" ou "Vincular Discord" para entrar no mesmo perfil pelas duas contas', 'Quem entra pelo Discord já começa com o nome e a foto de lá (dá para trocar)'] },
@@ -2286,13 +2287,15 @@ const Menu = {
     this.bg(ctx, 0.62); UI.begin();
     this.title(ctx, 'RANKING DA SEMANA', 44, 38);
     text(ctx, `Semana de ${brDate(s)} a ${brDate(e)}`, cx, 88, 18, '#fff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
-    if (UI.button(ctx, '◀', cx - 220, 71, 50, 34, { size: 16 }) || Input.consume('ArrowLeft')) R.back++;
-    if (R.back > 0 && (UI.button(ctx, '▶', cx + 170, 71, 50, 34, { size: 16 }) || Input.consume('ArrowRight'))) R.back--;
+    const prev = Array.isArray(R.all) ? R.prev() : undefined;
+    if (prev !== undefined && (UI.button(ctx, '◀', cx - 220, 71, 50, 34, { size: 16 }) || Input.consume('ArrowLeft'))) R.back = prev;
+    if (R.back > 0 && (UI.button(ctx, '▶', cx + 170, 71, 50, 34, { size: 16 }) || Input.consume('ArrowRight'))) R.back = R.next();
     drawPanel(ctx, cx - 460, 114, 920, 370);
     if (UI.button(ctx, 'Voltar', cx - 120, 492, 240, 40, { size: 17 }) || Input.consume('Escape')) return g.go('online');
     const note = (t, y, c) => text(ctx, t, cx, y, 17, c, 'center', { lw: 3, font: FONT_UI, weight: 700 });
     if (data === null) { ctx.save(); ctx.globalAlpha = 0.55 + 0.4 * Math.sin(g.time * 4); note('Carregando...', 290, '#fff'); ctx.restore(); return; }
-    if (data === 'erro') { note('Não consegui carregar o ranking agora.', 270, '#ffb3b3'); if (UI.button(ctx, 'Tentar de novo', cx - 120, 300, 240, 42)) delete R.data[R.back]; return; }
+    if (data === 'erro') { note('Não consegui carregar o ranking agora.', 270, '#ffb3b3'); if (UI.button(ctx, 'Tentar de novo', cx - 120, 300, 240, 42)) R.load(); return; }
+    if (!data.n) { note('Nenhuma partida Ranqueada nesta semana ainda.', 290, '#cdd6ff'); return; }
     const cols = [['VITÓRIAS', data.v, p => p.v], ['ARTILHEIRO', data.g, p => p.gf + (p.gf === 1 ? ' gol' : ' gols')], ['LANTERNA DA SEMANA', data.l, p => p.d + (p.d === 1 ? ' derrota' : ' derrotas')]];
     const o = { lw: 3, font: FONT_UI, weight: 700 };
     cols.forEach(([t, L, val], c) => {
@@ -3253,15 +3256,26 @@ function rankings(all) {
     l: top(s => s.d > 0, (a, b) => b.d - a.d || sd(a) - sd(b)),
   };
 }
+// as setas só passam pelas semanas que tiveram Ranqueada; a semana atual sempre aparece
 const Rank = {
-  back: 0, data: {},
-  open() { this.back = 0; this.data = {}; },
-  get(back) { if (this.data[back] === undefined) { this.data[back] = null; this.load(back); } return this.data[back]; },
-  async load(back) {
-    const [s, e] = weekRange(back);
-    try { this.data[back] = rankings(Object.values(await FB.req('partidas', 'GET', undefined, `&orderBy=%22t%22&startAt=${s}&endAt=${e}`) || {})); }
-    catch (err) { this.data[back] = 'erro'; }
+  back: 0, all: null, weeks: [], memo: {},
+  open() { this.back = 0; this.load(); },
+  // shortcut: baixa todas as partidas de uma vez; se ficar pesado, guardar no banco a lista de semanas com partidas
+  async load() {
+    this.all = null; this.memo = {};
+    try {
+      const L = Object.values(await FB.req('partidas') || {}).filter(p => p && p.q === 'r' && typeof p.t === 'number'), s0 = weekRange(0)[0];
+      this.weeks = [...new Set(L.map(p => (p.t >= s0 ? 0 : Math.ceil((s0 - p.t) / (7 * DAY)))))].sort((a, b) => a - b);
+      this.all = L;
+    } catch (err) { this.all = 'erro'; }
   },
+  get(back) {
+    if (!Array.isArray(this.all)) return this.all;
+    if (!this.memo[back]) { const [s, e] = weekRange(back), W = this.all.filter(p => p.t >= s && p.t <= e); this.memo[back] = Object.assign(rankings(W), { n: W.length }); }
+    return this.memo[back];
+  },
+  prev() { return this.weeks.find(w => w > this.back); },
+  next() { const L = this.weeks.filter(w => w < this.back); return L.length ? L[L.length - 1] : 0; },
 };
 // resumo das regras mostrado na lista de salas
 function ruleSummary(r) {
