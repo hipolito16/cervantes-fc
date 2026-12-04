@@ -134,7 +134,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.19';
+const VERSION = '3.20';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -144,6 +144,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.20', data: '04/12', titulo: 'Escolha de craques', itens: ['Todos os craques aparecem de uma vez na tela de escolha', 'Apertar para baixo sem ninguém logo abaixo leva ao último craque da linha de baixo'] },
   { v: '3.19', data: '04/12', titulo: 'Novos craques', itens: ['Novo craque: Jonas (Horizonte FC)', 'Novo craque: Vitinho (Looker Studio FC)'] },
   { v: '3.18', data: '04/12', titulo: 'Ranking só com semanas jogadas', itens: ['As setas do ranking semanal só passam pelas semanas que tiveram partidas Ranqueadas', 'Semana sem partidas mostra um aviso em vez das listas vazias'] },
   { v: '3.17', data: '04/12', titulo: 'Excluir conta com mais cuidado', itens: ['Quem entra só pelo Discord agora precisa digitar o nome no online para excluir a conta', 'Botões que ainda não podem ser usados aparecem apagados'] },
@@ -2470,22 +2471,25 @@ const Menu = {
   },
 
   select(ctx) {
-    const g = this.g, s = g.sel, chars = CharacterRegistry.all(), n = chars.length, cols = 5;
+    // todos os craques na tela, sem rolagem: as cartas encolhem conforme o número de linhas
+    // shortcut: com mais de 30 craques as cartas ficam pequenas demais; aí voltar a rolar a grade
+    const g = this.g, s = g.sel, chars = CharacterRegistry.all(), n = chars.length, cols = n > 20 ? 6 : 5, rows = Math.ceil(n / cols);
     this.bg(ctx, 0.62);
     let nav = false;
     if (Input.consume('ArrowLeft') || Input.consume('KeyA')) { s.idx = (s.idx - 1 + n) % n; nav = true; }
     if (Input.consume('ArrowRight') || Input.consume('KeyD')) { s.idx = (s.idx + 1) % n; nav = true; }
     if (Input.consume('ArrowUp') || Input.consume('KeyW')) { if (s.idx - cols >= 0) s.idx -= cols; nav = true; }
-    if (Input.consume('ArrowDown') || Input.consume('KeyS')) { if (s.idx + cols < n) s.idx += cols; nav = true; }
+    // descer sem ninguém logo abaixo leva ao último da linha de baixo
+    if (Input.consume('ArrowDown') || Input.consume('KeyS')) { if (s.idx + cols < n) s.idx += cols; else if (Math.floor(s.idx / cols) < rows - 1) s.idx = n - 1; nav = true; }
     let confirm = Input.consume('Enter') || Input.consume('Space');
     if (Input.consume('Escape')) {
       if (s.phase > 0) { s.phase = 0; s.picks = []; } else return g.go('main');
     }
     // grade
-    const gx0 = 372, gy0 = 112, cw = 112, chh = 122, row = Math.floor(s.idx / cols), startRow = Math.max(0, row - 2);
+    const gx0 = 372, gy0 = 104, cw = Math.floor(560 / cols), chh = Math.min(122, Math.floor(392 / rows)), k = Math.min(chh / 122, cw / 112);
     const click = Input.consumeClick(), moved = Input.mouse.moved; Input.mouse.moved = false;
     for (let i = 0; i < n; i++) {
-      const r = Math.floor(i / cols) - startRow; if (r < 0 || r > 2) continue;
+      const r = Math.floor(i / cols);
       const x = gx0 + (i % cols) * cw, y = gy0 + r * chh;
       if (UI.hit(x + 4, y + 4, cw - 8, chh - 8)) { if (moved && s.idx !== i) { s.idx = i; nav = true; } if (click) { s.idx = i; confirm = true; } }
     }
@@ -2493,17 +2497,16 @@ const Menu = {
     const title = s.mode === '2p' ? (s.phase === 0 ? 'JOGADOR 1, ESCOLHA SEU CRAQUE' : 'JOGADOR 2, ESCOLHA SEU CRAQUE') : s.mode === 'champ' ? 'CAMPEONATO: ESCOLHA SEU CRAQUE' : s.mode === 'online' ? 'ONLINE: ESCOLHA SEU CRAQUE' : 'ESCOLHA SEU CRAQUE';
     this.title(ctx, title, 56, 34);
     for (let i = 0; i < n; i++) {
-      const r = Math.floor(i / cols) - startRow; if (r < 0 || r > 2) continue;
+      const r = Math.floor(i / cols);
       const x = gx0 + (i % cols) * cw, y = gy0 + r * chh, ch = chars[i], sel = i === s.idx;
       roundRect(ctx, x + 4, y + 4, cw - 8, chh - 8, 14);
       ctx.fillStyle = sel ? '#ffd60a' : 'rgba(30,38,80,0.92)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OUTLINE; ctx.stroke();
-      roundRect(ctx, x + 10, y + 10, cw - 20, 66, 10); ctx.fillStyle = ch.corPrimaria; ctx.fill();
+      roundRect(ctx, x + 10, y + 10, cw - 20, 66 * k, 10); ctx.fillStyle = ch.corPrimaria; ctx.fill();
       const bob = sel ? Math.sin(g.time * 6) * 2 : 0;
-      drawHead(ctx, ch, x + cw / 2, y + 50 + bob, 30, 1, { mood: sel ? 'happy' : 'normal' });
-      text(ctx, ch.nome, x + cw / 2, y + 98, 12, sel ? OUTLINE : '#fff', 'center', { stroke: false, font: FONT_UI, weight: 800, maxWidth: cw - 16 });
+      drawHead(ctx, ch, x + cw / 2, y + 50 * k + bob, 30 * k, 1, { mood: sel ? 'happy' : 'normal' });
+      text(ctx, ch.nome, x + cw / 2, y + chh - 24, 12, sel ? OUTLINE : '#fff', 'center', { stroke: false, font: FONT_UI, weight: 800, maxWidth: cw - 16 });
       if (s.phase === 1 && s.picks[0] === ch) text(ctx, 'J1', x + 20, y + 20, 14, '#fff', 'center', { lw: 3 });
     }
-    if (n > 15) text(ctx, `${row + 1}/${Math.ceil(n / cols)}`, gx0 + cw * cols - 20, gy0 - 14, 13, '#fff', 'right', { lw: 3 });
     // prévia grande
     const ch = chars[s.idx];
     drawPanel(ctx, 24, 104, 330, 392);
