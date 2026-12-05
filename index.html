@@ -134,7 +134,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.20';
+const VERSION = '3.21';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -144,6 +144,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.21', data: '05/12', titulo: 'Novo craque', itens: ['Novo craque: Giogo (Gremistinha FC)'] },
   { v: '3.20', data: '04/12', titulo: 'Escolha de craques', itens: ['Todos os craques aparecem de uma vez na tela de escolha', 'Apertar para baixo sem ninguém logo abaixo leva ao último craque da linha de baixo'] },
   { v: '3.19', data: '04/12', titulo: 'Novos craques', itens: ['Novo craque: Jonas (Horizonte FC)', 'Novo craque: Vitinho (Looker Studio FC)'] },
   { v: '3.18', data: '04/12', titulo: 'Ranking só com semanas jogadas', itens: ['As setas do ranking semanal só passam pelas semanas que tiveram partidas Ranqueadas', 'Semana sem partidas mostra um aviso em vez das listas vazias'] },
@@ -290,6 +291,10 @@ const CHARACTERS = [
   { id: 'vitinho', nome: 'Vitinho', time: 'Looker Studio FC', pron: 'ele', corPrimaria: '#5b2a86', corSecundaria: '#2ec4b6', corPele: '#f2c9b0',
     cabelo: { estilo: 'lateral', cor: '#3b2a20' }, acessorio: '',
     tracos: { sobrancelhas: 'finas', corSobrancelha: '#3b2a20', olhos: 'apertados', boca: 'dentes', corDentes: '#f6ecd0', rugas: true, barba: 'rala', corPelos: '#7a5e48', queixo: 'fino', nariz: 1.15, orelhas: 1.1 },
+    goalSound: '' },
+  { id: 'giogo', nome: 'Giogo', time: 'Gremistinha FC', pron: 'ele', corPrimaria: '#1b78c2', corSecundaria: '#111418', corPele: '#f1cbb0',
+    cabelo: { estilo: 'curto', cor: '#241a14' }, acessorio: '',
+    tracos: { sobrancelhas: 'grossas', corSobrancelha: '#1e1510', bigode: 'grosso', barba: 'cavanhaque', corPelos: '#2a1d16', queixo: 'fino', nariz: 1.15, orelhas: 1.1 },
     goalSound: '' },
 ];
 
