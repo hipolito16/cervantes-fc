@@ -46,7 +46,15 @@ Textos de Novidades:
 - Configurações de conta, pagamento e alertas de cobrança (Cloudflare, Firebase) são decisão do usuário.
 
 ## Campeonato
-6 partidas. A dificuldade inicial é escolhida antes da 1ª (`champCpu`): Fácil termina no Médio, Médio no Difícil, Difícil tem a final contra a Lendária. Na Lendária, todas as rodadas são lendárias e o adversário ganha velocidade e pulo: 100%, 102,5%, 105%, 107,5%, 110% e 120% (`CHAMP_LEGEND_BUFF`).
+6 partidas. A dificuldade inicial é escolhida antes da 1ª (`champCpu`): Fácil termina no Médio, Médio no Difícil, Difícil tem a final contra a Lendária. Na Lendária, todas as rodadas são lendárias e o adversário ganha velocidade e pulo: 100%, 102,5%, 105%, 107,5%, 110% e 120% (`CHAMP_LEGEND_BUFF`). Perdeu ou desistiu, o campeonato acaba: é preciso vencer as 6 seguidas (desde a v3.22).
+
+## Campo
+Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
+
+## Loja de skins (escondida)
+- Desde a v3.22 a loja (`Shop`, `SHOP_ITEMS`) está no código, mas só aparece no localhost (`LOJA_VISIVEL`), com tudo liberado para testar. Os jogadores ainda não veem nada, e não existe jeito de ganhar pontos.
+- As skins são só visuais e valem para o meu craque. No online, elas viajam junto com o craque (`charPayload` → `sk`), e o outro lado aplica com `Shop.clean`. A bola veste a skin de quem tocou por último.
+- Nada da loja entra em Novidades enquanto ela estiver escondida.
 
 ## Plano: contas no online (decidido em 04/12/2026)
 - Conta obrigatória para o online, com login pelo Google (Firebase Auth) ou pelo Discord (o Worker troca o login do Discord por um custom token do Firebase). O login fica salvo até a pessoa clicar em "Sair".

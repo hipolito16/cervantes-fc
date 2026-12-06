@@ -134,7 +134,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.21';
+const VERSION = '3.22';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -144,6 +144,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.22', data: '06/12', titulo: 'Campo clássico e campeonato sem segunda chance', itens: ['Todas as partidas agora são no campo clássico: as Barras nas áreas e os Pinos saíram', 'No campeonato, perdeu, acabou: é preciso vencer os 6 adversários seguidos para ser campeão'] },
   { v: '3.21', data: '05/12', titulo: 'Novo craque', itens: ['Novo craque: Giogo (Gremistinha FC)'] },
   { v: '3.20', data: '04/12', titulo: 'Escolha de craques', itens: ['Todos os craques aparecem de uma vez na tela de escolha', 'Apertar para baixo sem ninguém logo abaixo leva ao último craque da linha de baixo'] },
   { v: '3.19', data: '04/12', titulo: 'Novos craques', itens: ['Novo craque: Jonas (Horizonte FC)', 'Novo craque: Vitinho (Looker Studio FC)'] },
@@ -747,12 +748,11 @@ const GOAL_SIZES = [{ nome: 'Normal', h: 146 }, { nome: 'Grande', h: 196 }, { no
 // Obstáculos: retângulos girados (x, y = centro; ang em radianos). Só a bola colide com eles.
 // Todo campo tem que ser espelhado (igual para os dois lados): nada pode favorecer um jogador.
 // (A "Barra no meio", inclinada para um lado só, saiu na v2.6.)
+// Desde a v3.22 todo jogo é no campo clássico (as Barras nas áreas e os Pinos saíram).
 const PITCHES = [
   { id: 'classico', nome: 'Clássico', obstacles: [] },
-  { id: 'areas', nome: 'Barras nas áreas', obstacles: [{ x: 250, y: 235, w: 130, h: 14, ang: 0.45 }, { x: 710, y: 235, w: 130, h: 14, ang: -0.45 }] },
-  { id: 'pinos', nome: 'Pinos', obstacles: [{ x: 330, y: 245, w: 24, h: 24, ang: Math.PI / 4 }, { x: 480, y: 190, w: 24, h: 24, ang: Math.PI / 4 }, { x: 630, y: 245, w: 24, h: 24, ang: Math.PI / 4 }] },
 ];
-const CHAMP_PITCHES = [0, 0, 1, 2, 1, 2]; // campo de cada rodada do campeonato
+const CHAMP_PITCHES = [0, 0, 0, 0, 0, 0]; // campo de cada rodada do campeonato
 
 function collideObstacle(ball, o) {
   const c = Math.cos(o.ang), s = Math.sin(o.ang), dx = ball.x - o.x, dy = ball.y - o.y;
@@ -1908,22 +1908,30 @@ function drawShoe(ctx, p) {
   const fp = p.footPos(), c = p.char;
   ctx.save(); ctx.translate(fp.x, fp.y); ctx.scale(p.facing * S, S); ctx.rotate(-(fp.a - FOOT_REST_ANGLE));
   ctx.lineJoin = 'round';
+  const sk = p.skin || {}, ss = SHOE_SKINS[sk.chuteira];
   // meião
   roundRect(ctx, -9, -17, 11, 11, 3); ctx.fillStyle = c.corPrimaria; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = OUTLINE; ctx.stroke();
-  // chuteira
-  ctx.beginPath(); ctx.moveTo(-12, -8); ctx.lineTo(4, -8); ctx.quadraticCurveTo(19, -7, 19, 4); ctx.lineTo(19, 7); ctx.lineTo(-13, 7); ctx.quadraticCurveTo(-15, -2, -12, -8); ctx.closePath();
-  ctx.fillStyle = c.corSecundaria; ctx.fill(); ctx.lineWidth = 2.5; ctx.stroke();
-  ctx.fillStyle = OUTLINE; ctx.fillRect(-13, 4, 32, 3.5);
-  ctx.strokeStyle = c.corPrimaria; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(-2, 3); ctx.moveTo(-1, -6); ctx.lineTo(3, 3); ctx.stroke();
+  ctx.strokeStyle = OUTLINE;
+  if (sk.chuteira === 'chinelo') drawChinelo(ctx, c);
+  else {
+    // chuteira
+    ctx.beginPath(); ctx.moveTo(-12, -8); ctx.lineTo(4, -8); ctx.quadraticCurveTo(19, -7, 19, 4); ctx.lineTo(19, 7); ctx.lineTo(-13, 7); ctx.quadraticCurveTo(-15, -2, -12, -8); ctx.closePath();
+    ctx.fillStyle = ss ? ss.cor : c.corSecundaria; ctx.fill(); ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = OUTLINE; ctx.fillRect(-13, 4, 32, 3.5);
+    ctx.strokeStyle = ss ? ss.laco : c.corPrimaria; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(-2, 3); ctx.moveTo(-1, -6); ctx.lineTo(3, 3); ctx.stroke();
+    if (sk.chuteira === 'cristal') { drawSparkle(ctx, 11, -2, 3.5 + Math.sin(performance.now() / 150) * 1.2, '#ffffff'); }
+  }
   if (p.hasFx && p.hasFx('leg')) { // perna enfaixada: sem chute
     roundRect(ctx, -12, -12, 26, 13, 4); ctx.fillStyle = '#f4f4f4'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
     ctx.fillStyle = '#e0323a'; ctx.fillRect(-1, -10, 3, 9); ctx.fillRect(-4.5, -7, 10, 3);
   }
   ctx.restore();
+  if (p.skin) skinFootFx(p, fp);
 }
 
-function drawBall(ctx, b, tint) {
+function drawBall(ctx, b, tint, skin) {
+  if (skin) { drawBallSkinTrail(ctx, b, skin); if (!tint && drawBallSkin(ctx, b, skin)) return; }
   const r = b.r;
   for (let i = 0; i < b.trail.length; i++) {
     const t = b.trail[i]; ctx.beginPath(); ctx.arc(t.x, t.y, r * (0.5 + i / b.trail.length * 0.45), 0, TAU);
@@ -1955,14 +1963,490 @@ function drawShadow(ctx, x, height, w) {
   ctx.beginPath(); ctx.ellipse(x, GROUND_Y + 3, w * s, w * 0.24 * s, 0, 0, TAU); ctx.fill();
 }
 
+// =====================================================================
+//  Loja de skins (só visual: nenhuma skin muda a física)
+//  Cada categoria tem um espaço; o item usado fica salvo neste navegador.
+//  LOJA_TESTE = true libera tudo para testar (os pontos ainda não existem: saldo 0).
+// =====================================================================
+// A loja ainda não aparece para os jogadores: só no localhost (para testar, com tudo liberado).
+const LOJA_VISIVEL = (() => { try { return /^(localhost|127.0.0.1)$/.test(String(location.hostname)); } catch (e) { return false; } })();
+const LOJA_TESTE = LOJA_VISIVEL;
+const SHOP_CATS = [
+  { id: 'aura', nome: 'Auras' },
+  { id: 'gol', nome: 'Comemoração' },
+  { id: 'pulo', nome: 'Pulo' },
+  { id: 'chuteira', nome: 'Chuteiras' },
+  { id: 'cabeca', nome: 'Cabeça' },
+  { id: 'bola', nome: 'Bolas' },
+  { id: 'provoca', nome: 'Provocações' },
+  { id: 'perfil', nome: 'Molduras' },
+];
+const SHOP_RARITY = { comum: { nome: 'Comum', cor: '#cdd6ff' }, epico: { nome: 'Épico', cor: '#c77dff' }, lendario: { nome: 'Lendário', cor: '#ffd60a' } };
+const SHOP_ITEMS = [
+  { cat: 'aura', id: 'brilho', nome: 'Brilho dourado', preco: 300, rar: 'comum' },
+  { cat: 'aura', id: 'coracoes', nome: 'Corações', preco: 400, rar: 'comum' },
+  { cat: 'aura', id: 'chamas', nome: 'Chamas', preco: 800, rar: 'epico' },
+  { cat: 'aura', id: 'raios', nome: 'Raios elétricos', preco: 800, rar: 'epico' },
+  { cat: 'aura', id: 'galaxia', nome: 'Galáxia', preco: 2000, rar: 'lendario' },
+  { cat: 'gol', id: 'confete', nome: 'Chuva de confete', preco: 300, rar: 'comum' },
+  { cat: 'gol', id: 'baloes', nome: 'Balões coloridos', preco: 500, rar: 'comum' },
+  { cat: 'gol', id: 'fogos', nome: 'Fogos de artifício', preco: 900, rar: 'epico' },
+  { cat: 'gol', id: 'raio', nome: 'Raio no gol', preco: 900, rar: 'epico' },
+  { cat: 'gol', id: 'holofote', nome: 'Estádio apaga e holofote', preco: 2500, rar: 'lendario' },
+  { cat: 'pulo', id: 'fumaca', nome: 'Poeirinha', preco: 250, rar: 'comum' },
+  { cat: 'pulo', id: 'estrelas', nome: 'Estrelinhas', preco: 400, rar: 'comum' },
+  { cat: 'pulo', id: 'mola', nome: 'Mola', preco: 400, rar: 'comum' },
+  { cat: 'pulo', id: 'foguete', nome: 'Jato de foguete', preco: 800, rar: 'epico' },
+  { cat: 'pulo', id: 'asas', nome: 'Asas de anjo', preco: 2000, rar: 'lendario' },
+  { cat: 'chuteira', id: 'neon', nome: 'Neon verde', preco: 250, rar: 'comum' },
+  { cat: 'chuteira', id: 'chinelo', nome: 'Chinelo de dedo', preco: 300, rar: 'comum' },
+  { cat: 'chuteira', id: 'fogo', nome: 'Rastro de fogo', preco: 800, rar: 'epico' },
+  { cat: 'chuteira', id: 'gelo', nome: 'Pegadas de gelo', preco: 800, rar: 'epico' },
+  { cat: 'chuteira', id: 'cristal', nome: 'Chuteira de cristal', preco: 1800, rar: 'lendario' },
+  { cat: 'cabeca', id: 'faixa', nome: 'Faixa de capitão', preco: 200, rar: 'comum' },
+  { cat: 'cabeca', id: 'festa', nome: 'Chapéu de festa', preco: 300, rar: 'comum' },
+  { cat: 'cabeca', id: 'fone', nome: 'Fone de ouvido', preco: 400, rar: 'comum' },
+  { cat: 'cabeca', id: 'aureola', nome: 'Auréola', preco: 900, rar: 'epico' },
+  { cat: 'cabeca', id: 'coroa', nome: 'Coroa de rei', preco: 2000, rar: 'lendario' },
+  { cat: 'bola', id: 'praia', nome: 'Bola de praia', preco: 300, rar: 'comum' },
+  { cat: 'bola', id: 'volei', nome: 'Bola de vôlei', preco: 300, rar: 'comum' },
+  { cat: 'bola', id: 'arcoiris', nome: 'Rastro de arco-íris', preco: 800, rar: 'epico' },
+  { cat: 'bola', id: 'fogo', nome: 'Bola de fogo', preco: 900, rar: 'epico' },
+  { cat: 'bola', id: 'ouro', nome: 'Bola de ouro', preco: 2200, rar: 'lendario' },
+  { cat: 'provoca', id: 'pulinhos', nome: 'Pulinhos de alegria', preco: 250, rar: 'comum' },
+  { cat: 'provoca', id: 'cambalhota', nome: 'Cambalhota', preco: 300, rar: 'comum' },
+  { cat: 'provoca', id: 'danca', nome: 'Dancinha da vitória', preco: 400, rar: 'comum' },
+  { cat: 'provoca', id: 'tonto', nome: 'Rival tonto', preco: 500, rar: 'comum' },
+  { cat: 'provoca', id: 'choro', nome: 'Rival chorão', preco: 900, rar: 'epico' },
+  { cat: 'perfil', id: 'prata', nome: 'Moldura prata', preco: 200, rar: 'comum' },
+  { cat: 'perfil', id: 'neon', nome: 'Moldura neon', preco: 300, rar: 'comum' },
+  { cat: 'perfil', id: 'fogo', nome: 'Moldura de fogo', preco: 700, rar: 'epico' },
+  { cat: 'perfil', id: 'arcoiris', nome: 'Moldura arco-íris', preco: 900, rar: 'epico' },
+  { cat: 'perfil', id: 'diamante', nome: 'Moldura de diamante', preco: 2000, rar: 'lendario' },
+];
+const Shop = {
+  pontos: 0, eq: {}, owned: {},
+  load() {
+    try { const d = JSON.parse(localStorage.getItem('cabecudos_loja_v1') || 'null'); if (d) { this.eq = d.eq || {}; this.owned = d.owned || {}; } } catch (e) { /* sem storage */ }
+    for (const k in this.eq) if (!SHOP_ITEMS.some(it => it.cat === k && it.id === this.eq[k])) delete this.eq[k]; // item que saiu da loja
+  },
+  save() { try { localStorage.setItem('cabecudos_loja_v1', JSON.stringify({ eq: this.eq, owned: this.owned })); } catch (e) { /* sem storage */ } },
+  has(it) { return LOJA_TESTE || !!this.owned[it.cat + ':' + it.id]; },
+  using(it) { return this.eq[it.cat] === it.id; },
+  toggle(it) { if (!this.has(it)) return; if (this.using(it)) delete this.eq[it.cat]; else this.eq[it.cat] = it.id; this.save(); },
+  titulo() { return ''; },
+  // skins que vão para o adversário no online (o que aparece na partida; a moldura fica de fora)
+  netSkin() { const o = {}; for (const k of ['aura', 'gol', 'pulo', 'chuteira', 'cabeca', 'bola', 'provoca']) if (this.eq[k]) o[k] = this.eq[k]; return Object.keys(o).length ? o : undefined; },
+  // skins recebidas pela rede: só itens que existem na loja
+  clean(sk) {
+    if (!sk || typeof sk !== 'object') return null;
+    const o = {}; for (const k in sk) if (k !== 'perfil' && SHOP_ITEMS.some(it => it.cat === k && it.id === sk[k])) o[k] = sk[k];
+    return Object.keys(o).length ? o : null;
+  },
+  moldura() { return this.eq.perfil || ''; }, // moldura em volta da foto do perfil
+};
+
+// partículas das skins (só desenho; o tempo vem do relógio, não da simulação)
+const SkinFx = {
+  list: [], prev: [], target: null, last: 0, flash: 0, spot: null,
+  add(p) { (this.target || this.list).push(p); },
+  clear() { this.list = []; this.flash = 0; this.flashes = []; this.spot = null; },
+  tick() {
+    const now = performance.now(), dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 0; this.last = now;
+    for (const arr of [this.list, this.prev]) {
+      for (const p of arr) {
+        p.life -= dt; p.age = (p.age || 0) + dt;
+        if (p.g) p.vy += p.g * dt;
+        if (p.drag) { p.vx *= Math.exp(-p.drag * dt); p.vy *= Math.exp(-p.drag * dt); }
+        p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; if (p.vr) p.rot += p.vr * dt;
+        if (p.t === 'rocket' && p.life <= 0) { // foguete estoura
+          for (let i = 0; i < 70; i++) { const a = i / 70 * TAU, s = rand(200, 360); arr.push({ t: 'spark', x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 140, drag: 1.3, life: rand(1.1, 1.7), max: 1.7, c: p.c, r: 3.2 }); }
+        }
+      }
+      const keep = arr.filter(p => p.life > 0); arr.length = 0; arr.push(...keep);
+    }
+    this.flash = Math.max(0, this.flash - dt * 2.2);
+    if (this.flashes && this.flashes.length) { this.flashes = this.flashes.map(f => f - dt); if (this.flashes[0] <= 0) { this.flashes.shift(); this.flash = 1; } }
+    if (this.spot) { this.spot.t -= dt; if (this.spot.t <= 0) this.spot = null; }
+    return dt;
+  },
+  draw(ctx, arr, under) {
+    for (const p of arr) {
+      if (!!p.under !== under) continue;
+      const a = p.t === 'bolt' ? 1 : clamp(p.life / (p.max || 1), 0, 1);
+      ctx.save(); ctx.globalAlpha = a;
+      if (p.t === 'ember' || p.t === 'spark') { ctx.beginPath(); ctx.arc(p.x, p.y, (p.r || 2.2) * (p.t === 'ember' ? a : 1), 0, TAU); ctx.fillStyle = p.c; ctx.fill(); }
+      else if (p.t === 'rocket') { ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, TAU); ctx.fillStyle = '#fff6c0'; ctx.fill(); ctx.strokeStyle = 'rgba(255,220,120,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.06, p.y - p.vy * 0.06); ctx.stroke(); }
+      else if (p.t === 'print') { ctx.globalAlpha = a * 0.85; ctx.beginPath(); ctx.ellipse(p.x, p.y, 7, 2.6, 0, 0, TAU); ctx.fillStyle = '#c9f1ff'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke(); }
+      else if (p.t === 'glint') { drawSparkle(ctx, p.x, p.y, 5 * (0.5 + a), p.c || '#fff'); }
+      else if (p.t === 'balloon') { drawBalloonFx(ctx, p); }
+      else if (p.t === 'puff') { ctx.globalAlpha = a * 0.8; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (2 - a), 0, TAU); ctx.fillStyle = '#e9e4da'; ctx.fill(); }
+      else if (p.t === 'spring') { drawSpring(ctx, p, a); }
+      else if (p.t === 'tear') { ctx.beginPath(); ctx.arc(p.x, p.y, 2.4, 0, TAU); ctx.fillStyle = '#5ab4ff'; ctx.fill(); }
+      else if (p.t === 'bolt') { drawBolt(ctx, p); }
+      else if (p.t === 'text') { text(ctx, p.s, p.x, p.y, p.size || 18, p.c || '#fff', 'center', { lw: 4 }); }
+      ctx.restore();
+    }
+  },
+};
+function drawSparkle(ctx, x, y, s, c) {
+  ctx.beginPath(); ctx.moveTo(x, y - s); ctx.quadraticCurveTo(x, y, x + s, y); ctx.quadraticCurveTo(x, y, x, y + s); ctx.quadraticCurveTo(x, y, x - s, y); ctx.quadraticCurveTo(x, y, x, y - s);
+  ctx.fillStyle = c; ctx.fill();
+}
+function drawBalloonFx(ctx, p) {
+  const x = p.x + Math.sin(p.age * 2 + p.ph) * 10, y = p.y;
+  ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(x, y + 15); ctx.quadraticCurveTo(x + 5, y + 26, x - 2, y + 38); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(x, y, 11, 14, 0, 0, TAU); ctx.fillStyle = p.c; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 3, y + 14); ctx.lineTo(x + 3, y + 14); ctx.lineTo(x, y + 18); ctx.closePath(); ctx.fillStyle = p.c; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(x - 4, y - 5, 2.5, 4, -0.4, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill();
+}
+function drawSpring(ctx, p, a) {
+  const h = 6 + 18 * a, n = 6; ctx.globalAlpha = Math.min(1, a * 2); ctx.lineJoin = 'round';
+  ctx.beginPath(); for (let i = 0; i <= n; i++) { const yy = p.y - i / n * h, xx = p.x + (i % 2 ? 7 : -7) * (i && i < n ? 1 : 0); i ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+  ctx.lineWidth = 4; ctx.strokeStyle = OUTLINE; ctx.stroke(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#c9ced8'; ctx.stroke();
+}
+function drawHeart(ctx, x, y, s, c) {
+  ctx.beginPath(); ctx.moveTo(x, y + s * 0.9); ctx.bezierCurveTo(x - s * 1.4, y - s * 0.1, x - s * 0.7, y - s * 1.1, x, y - s * 0.35);
+  ctx.bezierCurveTo(x + s * 0.7, y - s * 1.1, x + s * 1.4, y - s * 0.1, x, y + s * 0.9); ctx.fillStyle = c; ctx.fill();
+}
+// efeitos do pulo: na decolagem, na aterrissagem e no ar
+function skinJumpFx(p) {
+  const id = p.skin && p.skin.pulo; if (!id) return;
+  const gr = !!p.grounded, was = p._wasG === undefined ? gr : p._wasG; p._wasG = gr;
+  const x = p.x, y = GROUND_Y - 2;
+  if (was && !gr) {
+    if (id === 'fumaca') for (let i = 0; i < 9; i++) SkinFx.add({ t: 'puff', x: x + rand(-10, 10), y: y - 3, vx: rand(-70, 70), vy: rand(-30, -5), drag: 3, life: 0.6, max: 0.6, r: rand(4, 7) });
+    if (id === 'estrelas') for (let i = 0; i < 12; i++) { const a = rand(Math.PI, TAU), v = rand(70, 160); SkinFx.add({ t: 'glint', x, y: y - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 2.5, life: 0.75, max: 0.75, c: i % 2 ? '#ffd60a' : '#ffffff' }); }
+    if (id === 'mola') SkinFx.add({ t: 'spring', x, y: GROUND_Y + 2, life: 0.4, max: 0.4 });
+  }
+  if (!was && gr && id === 'fumaca') for (let i = 0; i < 6; i++) SkinFx.add({ t: 'puff', x: x + rand(-12, 12), y: y - 2, vx: rand(-90, 90), vy: rand(-20, 0), drag: 3, life: 0.45, max: 0.45, r: rand(3, 5) });
+  if (!gr && id === 'foguete') {
+    const now = performance.now(); if (now > (p._jt || 0)) { p._jt = now + 18; const fp = p.footPos(); SkinFx.add({ t: 'ember', x: fp.x + rand(-3, 3), y: fp.y + 8, vx: rand(-15, 15), vy: rand(110, 180), life: 0.35, max: 0.35, r: rand(2.5, 4.5), c: Math.random() < 0.5 ? '#ffc21a' : '#ff5a1f' }); }
+  }
+}
+// asas de anjo: aparecem no ar, batendo
+function drawWings(ctx, x, y, r, t) {
+  const fl = Math.sin(t * 16) * 0.35;
+  for (const sd of [-1, 1]) {
+    ctx.save(); ctx.translate(x + sd * r * 0.55, y - r * 0.1); ctx.scale(sd, 1); ctx.rotate(-0.35 + fl);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(r * 0.9, -r * 1.2, r * 1.75, -r * 0.75);
+    for (let i = 0; i < 4; i++) { const ex = r * (1.75 - i * 0.42), ey = -r * (0.75 - i * 0.28); ctx.quadraticCurveTo(ex - r * 0.05, ey + r * 0.4, ex - r * 0.42, ey + r * 0.28); }
+    ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = Math.max(1.5, r * 0.07); ctx.strokeStyle = OUTLINE; ctx.stroke();
+    ctx.restore();
+  }
+}
+// provocações que aparecem no rival (choro e tontura)
+function drawRivalFx(ctx, p, now) {
+  const e = p._rival; if (!e || now > e.until) return;
+  const age = (now - e.t0) / 1000, r = p.r;
+  if (e.k === 'tonto') {
+    for (let i = 0; i < 3; i++) { const a = age * 5 + i * TAU / 3, sx = p.x + Math.cos(a) * r * 0.85, sy = p.y - r * 1.2 + Math.sin(a) * r * 0.25; ctx.fillStyle = '#ffd60a'; ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.5; poly(ctx, sx, sy, r * 0.2, 5, -Math.PI / 2 + a); ctx.fill(); ctx.stroke(); }
+  } else if (e.k === 'choro') {
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.facing, 1);
+    for (const ex of [r * 0.12, r * 0.58]) {
+      const w = Math.sin(age * 9 + ex) * r * 0.05;
+      ctx.beginPath(); ctx.moveTo(ex, -r * 0.02); ctx.quadraticCurveTo(ex + w, r * 0.45, ex + r * 0.04, r * 0.95);
+      ctx.lineWidth = r * 0.16; ctx.strokeStyle = 'rgba(90,180,255,0.85)'; ctx.lineCap = 'round'; ctx.stroke();
+    }
+    ctx.restore();
+    if (now > (e.dropT || 0)) { e.dropT = now + 90; SkinFx.add({ t: 'tear', x: p.x + p.facing * r * (Math.random() < 0.5 ? 0.12 : 0.6), y: p.y + r * 0.9, vx: rand(-30, 30), vy: rand(-60, 0), g: 600, life: 0.6, max: 0.6 }); }
+  }
+}
+function drawBolt(ctx, p) {
+  if (p.age < (p.d || 0) || Math.sin(p.age * 60) < -0.2) return; // espera a vez e pisca
+  ctx.globalAlpha = 1; ctx.lineJoin = 'round';
+  for (const [w, c] of [[10, 'rgba(120,180,255,0.45)'], [4, '#ffffff']]) {
+    ctx.beginPath(); p.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke();
+  }
+}
+// número "aleatório" fixo a partir de uma semente (raios mudam de forma em passos)
+function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+
+// ---------- auras (atrás da cabeça) ----------
+function drawAura(ctx, id, x, y, r, t) {
+  ctx.save(); ctx.translate(x, y);
+  if (id === 'brilho') {
+    const k = 1 + Math.sin(t * 4) * 0.06, g = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 1.75 * k);
+    g.addColorStop(0, 'rgba(255,214,10,0.55)'); g.addColorStop(1, 'rgba(255,214,10,0)');
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.75 * k, 0, TAU); ctx.fillStyle = g; ctx.fill();
+    for (let i = 0; i < 6; i++) { const a = t * 1.4 + i * TAU / 6; drawSparkle(ctx, Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4, r * 0.16 * (0.7 + 0.3 * Math.sin(t * 6 + i)), '#fff6c0'); }
+  } else if (id === 'chamas') {
+    const g = ctx.createRadialGradient(0, 0, r * 0.7, 0, 0, r * 1.6);
+    g.addColorStop(0, 'rgba(255,120,0,0.5)'); g.addColorStop(1, 'rgba(255,60,0,0)');
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.6, 0, TAU); ctx.fillStyle = g; ctx.fill();
+    for (const [col, sc] of [['#ff5a1f', 1], ['#ffc21a', 0.72]]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        const a = Math.PI + i / 8 * Math.PI, len = r * sc * (0.55 + 0.3 * Math.abs(Math.sin(t * 9 + i * 1.7))), b0 = a - 0.19, b1 = a + 0.19;
+        ctx.moveTo(Math.cos(b0) * r * 0.85, Math.sin(b0) * r * 0.85);
+        ctx.quadraticCurveTo(Math.cos(a) * (r + len * 0.6), Math.sin(a) * (r + len * 0.6) + Math.sin(t * 7 + i) * 3, Math.cos(a) * (r + len), Math.sin(a) * (r + len) - len * 0.25);
+        ctx.quadraticCurveTo(Math.cos(a) * (r + len * 0.5), Math.sin(a) * (r + len * 0.5), Math.cos(b1) * r * 0.85, Math.sin(b1) * r * 0.85);
+      }
+      ctx.fillStyle = col; ctx.fill();
+    }
+  } else if (id === 'raios') {
+    const g = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 1.6);
+    g.addColorStop(0, 'rgba(90,170,255,0.45)'); g.addColorStop(1, 'rgba(90,170,255,0)');
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.6, 0, TAU); ctx.fillStyle = g; ctx.fill();
+    const step = Math.floor(t * 14); ctx.lineJoin = 'round';
+    for (let k = 0; k < 3; k++) {
+      const a0 = hash01(step * 3 + k) * TAU, n = 5; ctx.beginPath();
+      for (let i = 0; i <= n; i++) { const a = a0 + i * 0.22, rr = r * (1.08 + 0.32 * hash01(step * 7 + k * 13 + i)); i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      ctx.strokeStyle = 'rgba(150,210,255,0.6)'; ctx.lineWidth = r * 0.18; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.06; ctx.stroke();
+    }
+  } else if (id === 'coracoes') {
+    const g = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 1.6);
+    g.addColorStop(0, 'rgba(255,110,170,0.4)'); g.addColorStop(1, 'rgba(255,110,170,0)');
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.6, 0, TAU); ctx.fillStyle = g; ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 0.55 + i / 6) % 1, hx = Math.sin(i * 2.3) * r * 1.15 + Math.sin(t * 3 + i) * r * 0.1, hy = -r * 0.1 - ph * r * 1.7;
+      ctx.globalAlpha = Math.min(1, (1 - ph) * 1.6); drawHeart(ctx, hx, hy, r * (0.16 + 0.06 * Math.sin(i)), i % 2 ? '#ff4d8d' : '#ff8fb8');
+    }
+    ctx.globalAlpha = 1;
+  } else if (id === 'galaxia') {
+    const g = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, r * 1.9);
+    g.addColorStop(0, 'rgba(90,40,170,0.7)'); g.addColorStop(0.6, 'rgba(40,20,110,0.4)'); g.addColorStop(1, 'rgba(20,10,60,0)');
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, TAU); ctx.fillStyle = g; ctx.fill();
+    for (let i = 0; i < 14; i++) {
+      const a = t * (0.6 + (i % 3) * 0.25) + i * 2.4, rr = r * (1.15 + (i % 4) * 0.17);
+      const sx = Math.cos(a) * rr, sy = Math.sin(a) * rr * 0.8, tw = 0.5 + 0.5 * Math.sin(t * 5 + i);
+      drawSparkle(ctx, sx, sy, r * (0.06 + 0.07 * tw), i % 3 ? '#ffffff' : '#9ad7ff');
+    }
+  }
+  ctx.restore();
+}
+
+// ---------- itens de cabeça (por cima; o black power fica atrás) ----------
+function drawHeadItem(ctx, id, x, y, r, facing, t, behind) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(facing, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const lw = Math.max(1.5, r * 0.075);
+  ctx.lineWidth = lw; ctx.strokeStyle = OUTLINE;
+  if (behind) { ctx.restore(); return; }
+  if (id === 'faixa') {
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.clip();
+    ctx.fillStyle = '#ffd60a'; ctx.fillRect(-r, -r * 0.66, r * 2, r * 0.26);
+    ctx.strokeStyle = OUTLINE; ctx.lineWidth = lw * 0.8; ctx.strokeRect(-r - 2, -r * 0.66, r * 2 + 4, r * 0.26);
+    ctx.restore();
+    text(ctx, 'C', r * 0.32, -r * 0.52, r * 0.3, OUTLINE, 'center', { stroke: false });
+  } else if (id === 'festa') {
+    ctx.save(); ctx.translate(-r * 0.15, -r * 0.82); ctx.rotate(-0.25);
+    ctx.beginPath(); ctx.moveTo(-r * 0.48, 0); ctx.lineTo(0, -r * 1.25); ctx.lineTo(r * 0.48, 0); ctx.closePath();
+    ctx.save(); ctx.clip(); ctx.fillStyle = '#7b2ff7'; ctx.fillRect(-r, -r * 1.4, r * 2, r * 1.5);
+    ctx.fillStyle = '#ffd60a'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-r, -i * r * 0.34); ctx.lineTo(r, -i * r * 0.34 - r * 0.3); ctx.lineTo(r, -i * r * 0.34 - r * 0.18); ctx.lineTo(-r, -i * r * 0.34 + r * 0.12); ctx.fill(); }
+    ctx.restore(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -r * 1.27, r * 0.17, 0, TAU); ctx.fillStyle = '#ff4d8d'; ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else if (id === 'fone') {
+    ctx.beginPath(); ctx.arc(-r * 0.12, -r * 0.08, r * 1.08, Math.PI * 1.08, Math.PI * 1.92); ctx.lineWidth = r * 0.2; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    ctx.lineWidth = r * 0.11; ctx.strokeStyle = '#e0323a'; ctx.stroke();
+    ctx.lineWidth = lw; ctx.strokeStyle = OUTLINE;
+    roundRect(ctx, -r * 0.62, -r * 0.42, r * 0.42, r * 0.66, r * 0.16); ctx.fillStyle = '#e0323a'; ctx.fill(); ctx.stroke();
+    roundRect(ctx, -r * 0.55, -r * 0.33, r * 0.28, r * 0.48, r * 0.1); ctx.fillStyle = '#1a1a1a'; ctx.fill();
+    if (Math.sin(t * 6) > 0) { ctx.fillStyle = '#ffffff'; text(ctx, '♪', r * 0.95, -r * 0.95 - Math.sin(t * 6) * r * 0.2, r * 0.5, '#ffffff', 'center', { lw: 3 }); }
+  } else if (id === 'aureola') {
+    const by = -r * 1.42 + Math.sin(t * 3) * r * 0.06;
+    ctx.beginPath(); ctx.ellipse(0, by, r * 0.72, r * 0.2, 0, 0, TAU); ctx.lineWidth = r * 0.22; ctx.strokeStyle = 'rgba(255,230,120,0.35)'; ctx.stroke();
+    ctx.lineWidth = r * 0.11; ctx.strokeStyle = '#ffd84a'; ctx.stroke();
+  } else if (id === 'coroa') {
+    ctx.save(); ctx.translate(0, -r * 0.88); ctx.rotate(-0.12);
+    ctx.beginPath(); ctx.moveTo(-r * 0.62, 0); ctx.lineTo(-r * 0.7, -r * 0.62); ctx.lineTo(-r * 0.35, -r * 0.3); ctx.lineTo(0, -r * 0.78); ctx.lineTo(r * 0.35, -r * 0.3); ctx.lineTo(r * 0.7, -r * 0.62); ctx.lineTo(r * 0.62, 0); ctx.closePath();
+    ctx.fillStyle = '#f5c400'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffe680'; ctx.fillRect(-r * 0.62, -r * 0.16, r * 1.24, r * 0.06);
+    for (const [jx, jc] of [[-r * 0.32, '#e0323a'], [0, '#1982c4'], [r * 0.32, '#25b84a']]) { ctx.beginPath(); ctx.arc(jx, -r * 0.08, r * 0.08, 0, TAU); ctx.fillStyle = jc; ctx.fill(); }
+    for (const [px, py] of [[-r * 0.7, -r * 0.62], [0, -r * 0.78], [r * 0.7, -r * 0.62]]) { ctx.beginPath(); ctx.arc(px, py, r * 0.07, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill(); }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// ---------- meião e chuteira ----------
+const SHOE_SKINS = { neon: { cor: '#39ff14', laco: '#1a1a1a' }, fogo: { cor: '#e8471c', laco: '#ffc21a' }, gelo: { cor: '#a8e6ff', laco: '#ffffff' }, cristal: { cor: 'rgba(170,240,255,0.55)', laco: '#ffffff' } };
+// rastros da chuteira (fogo, gelo e cristal)
+function skinFootFx(p, fp) {
+  const id = p.skin && p.skin.chuteira; if (!id || !SHOE_SKINS[id] || id === 'neon') return;
+  const now = performance.now(), mv = Math.abs(p.vx || 0) > 30 || !p.grounded;
+  p._fxT = p._fxT || 0; if (now < p._fxT) return;
+  if (id === 'fogo' && mv) { p._fxT = now + 25; SkinFx.add({ t: 'ember', x: fp.x + rand(-4, 4), y: fp.y + rand(-3, 3), vx: rand(-20, 20), vy: rand(-70, -30), life: 0.5, max: 0.5, r: rand(2, 3.5), c: Math.random() < 0.5 ? '#ffc21a' : '#ff5a1f' }); }
+  else if (id === 'gelo' && p.grounded && Math.abs(p.vx || 0) > 30) { p._fxT = now + 140; SkinFx.add({ t: 'print', under: true, x: fp.x, y: GROUND_Y + 2, life: 1.6, max: 1.6 }); }
+  else if (id === 'cristal') { p._fxT = now + 160; SkinFx.add({ t: 'glint', x: fp.x + rand(-8, 8), y: fp.y + rand(-8, 4), life: 0.45, max: 0.45, c: '#ffffff' }); }
+}
+function drawChinelo(ctx, c) {
+  ctx.lineWidth = 2.2; ctx.strokeStyle = OUTLINE;
+  roundRect(ctx, -14, 3, 33, 4.5, 2); ctx.fillStyle = '#ffd60a'; ctx.fill(); ctx.stroke(); // sola
+  ctx.beginPath(); ctx.moveTo(-12, 3); ctx.lineTo(-11, -6); ctx.quadraticCurveTo(4, -8, 17, 0); ctx.lineTo(18, 3); ctx.closePath(); // pé
+  ctx.fillStyle = c.corPele; ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#1982c4'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-4, 3); ctx.lineTo(8, -4); ctx.lineTo(13, 3); ctx.stroke(); // tira
+}
+
+// ---------- bola ----------
+const BallHist = new WeakMap();
+function drawBallSkinTrail(ctx, b, id) {
+  let h = BallHist.get(b); if (!h) { h = []; BallHist.set(b, h); }
+  const last = h[h.length - 1];
+  if (!last || Math.hypot(last.x - b.x, last.y - b.y) > 4) h.push({ x: b.x, y: b.y });
+  if (h.length > 14) h.shift();
+  if (last && Math.hypot(last.x - b.x, last.y - b.y) > 120) h.length = 0; // bola recolocada
+  if (id === 'arcoiris') {
+    const cols = ['#ff595e', '#ff924c', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93'];
+    for (let k = 0; k < cols.length; k++) {
+      ctx.beginPath(); h.forEach((q, i) => { const yy = q.y + (k - 2.5) * b.r * 0.28; i ? ctx.lineTo(q.x, yy) : ctx.moveTo(q.x, yy); });
+      ctx.strokeStyle = cols[k]; ctx.globalAlpha = 0.8; ctx.lineWidth = b.r * 0.3; ctx.lineCap = 'round'; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  } else if (id === 'fogo') {
+    const sp = h.length > 1 ? Math.hypot(b.x - h[0].x, b.y - h[0].y) : 0;
+    if (sp > 6 || Math.random() < 0.3) SkinFx.add({ t: 'ember', x: b.x + rand(-b.r, b.r) * 0.6, y: b.y + rand(-b.r, b.r) * 0.6, vx: rand(-25, 25), vy: rand(-80, -30), life: 0.45, max: 0.45, r: rand(2.5, 4.5), c: Math.random() < 0.5 ? '#ffc21a' : '#ff5a1f' });
+  } else if (id === 'ouro' && Math.random() < 0.12) SkinFx.add({ t: 'glint', x: b.x + rand(-b.r, b.r), y: b.y + rand(-b.r, b.r), life: 0.4, max: 0.4, c: '#fff6c0' });
+}
+function drawBallSkin(ctx, b, id) {
+  const r = b.r;
+  ctx.save(); ctx.translate(b.x, b.y);
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);
+  if (id === 'praia') {
+    ctx.save(); ctx.clip(); ctx.rotate(b.angle);
+    const cols = ['#ff595e', '#ffffff', '#1982c4', '#ffffff', '#ffca3a', '#ffffff'];
+    cols.forEach((c, i) => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, i * TAU / 6, (i + 1) * TAU / 6); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); });
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.restore();
+  } else if (id === 'volei') {
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.rotate(b.angle);
+    ctx.beginPath(); ctx.arc(r * 0.95, -r * 0.2, r * 0.78, 0, TAU); ctx.fillStyle = '#ffd60a'; ctx.fill();
+    ctx.beginPath(); ctx.arc(-r * 0.55, r * 0.85, r * 0.78, 0, TAU); ctx.fillStyle = '#1d5fbf'; ctx.fill();
+    ctx.strokeStyle = 'rgba(30,30,60,0.5)'; ctx.lineWidth = 1.2;
+    for (const [cx, cy] of [[r * 0.95, -r * 0.2], [-r * 0.55, r * 0.85], [-r * 0.4, -r * 1.0]]) { ctx.beginPath(); ctx.arc(cx, cy, r * 0.78, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+  } else if (id === 'fogo' || id === 'ouro') {
+    const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+    if (id === 'fogo') { g.addColorStop(0, '#fff3a0'); g.addColorStop(0.5, '#ffa21a'); g.addColorStop(1, '#e0321a'); }
+    else { g.addColorStop(0, '#fff6c0'); g.addColorStop(0.55, '#f5c400'); g.addColorStop(1, '#a87a00'); }
+    ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.rotate(b.angle); ctx.fillStyle = id === 'fogo' ? 'rgba(160,30,0,0.45)' : 'rgba(150,100,0,0.5)';
+    poly(ctx, 0, 0, r * 0.36, 5, -Math.PI / 2); ctx.fill();
+    for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * TAU / 5 + Math.PI / 5; poly(ctx, Math.cos(a) * r, Math.sin(a) * r, r * 0.36, 5, a + Math.PI); ctx.fill(); }
+    ctx.restore();
+  } else { ctx.restore(); return false; }
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.lineWidth = 2.4; ctx.strokeStyle = OUTLINE; ctx.stroke();
+  ctx.restore();
+  return true;
+}
+
+// ---------- comemoração de gol e provocações ----------
+const Skin = {
+  // gol de quem tem skin: efeito da comemoração + provocação
+  goal(g, scorer, goal, list, other) {
+    const sk = scorer.skin || {}, prevT = SkinFx.target; if (list) SkinFx.target = list;
+    const gx = goal.left ? 40 : W - 40, gy = goal.topY || GROUND_Y - 146;
+    switch (sk.gol) {
+      case 'confete': if (g) { g.spawnConfetti(W * 0.25, 40, 70); g.spawnConfetti(W * 0.5, 20, 70); g.spawnConfetti(W * 0.75, 40, 70); } break;
+      case 'fogos': for (let i = 0; i < 6; i++) SkinFx.add({ t: 'rocket', x: rand(120, W - 120), y: GROUND_Y, vx: rand(-40, 40), vy: rand(-520, -420), g: 220, life: rand(0.75, 1.05) + i * 0.12, c: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#f15bb5', '#ffffff'][i] }); break;
+      case 'raio': {
+        for (let k = 0; k < 3; k++) { // três raios seguidos no gol
+          const pts = []; let x = gx + rand(-70, 70); for (let y = -10; y <= gy + 40; y += 26) { pts.push([x, y]); x += rand(-30, 30); } pts.push([gx, gy + 70]);
+          SkinFx.add({ t: 'bolt', pts, x: 0, y: 0, d: k * 0.4, life: 0.6 + k * 0.4, max: 0.6 });
+        }
+        SkinFx.flash = 1; SkinFx.flashes = [0.4, 0.8]; if (g) g.shake = 16; break;
+      }
+      case 'baloes': for (let i = 0; i < 26; i++) SkinFx.add({ t: 'balloon', x: rand(30, W - 30), y: GROUND_Y + rand(20, 220), vx: 0, vy: rand(-190, -120), ph: rand(0, TAU), life: 4.5, max: 0.6, c: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#f15bb5', '#ff924c'][i % 6] }); break;
+      case 'holofote': SkinFx.spot = { p: scorer, t: 3 }; for (let i = 0; i < 12; i++) SkinFx.add({ t: 'glint', x: rand(40, W - 40), y: rand(40, 300), life: rand(1.5, 3), max: 1, c: '#ffd60a' }); break;
+    }
+    const now = performance.now();
+    switch (sk.provoca) {
+      case 'pulinhos': scorer._prov = { k: 'pulinhos', t0: now, until: now + 2200 }; break;
+      case 'cambalhota': scorer._prov = { k: 'cambalhota', t0: now, until: now + 1100 }; break;
+      case 'tonto': if (other) other._rival = { k: 'tonto', t0: now, until: now + 3000 }; break;
+      case 'choro': if (other) other._rival = { k: 'choro', t0: now, until: now + 3000 }; break;
+    }
+    SkinFx.target = prevT;
+  },
+  horn() {
+    const ac = AudioManager.ctx; if (!ac || !AudioManager.sfxEnabled) return;
+    const t0 = ac.currentTime;
+    [[0, 0.32, 233], [0.36, 0.32, 233], [0.72, 0.7, 311]].forEach(([st, du, f]) => {
+      const o = ac.createOscillator(), gn = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = f;
+      gn.gain.setValueAtTime(0.0001, t0 + st); gn.gain.exponentialRampToValueAtTime(0.18, t0 + st + 0.03); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + st + du);
+      o.connect(gn); gn.connect(ac.destination); o.start(t0 + st); o.stop(t0 + st + du + 0.05);
+    });
+  },
+  // escurece o estádio, deixa um círculo de luz no autor do gol e dá o clarão do raio
+  drawOverlay(ctx) {
+    const sp = SkinFx.spot;
+    if (sp) {
+      const a = Math.min(1, sp.t / 0.4, (3 - sp.t) / 0.3) * 0.78, x = sp.p.x, y = sp.p.y;
+      const g = ctx.createRadialGradient(x, y, 40, x, y, 110);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,10,${a})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.globalAlpha = a * 0.5; ctx.beginPath(); ctx.moveTo(x - 20, -10); ctx.lineTo(x + 20, -10); ctx.lineTo(x + 90, y + 40); ctx.lineTo(x - 90, y + 40); ctx.closePath();
+      ctx.fillStyle = 'rgba(255,250,210,0.35)'; ctx.fill(); ctx.restore();
+    }
+    if (SkinFx.flash > 0) { ctx.fillStyle = `rgba(230,240,255,${SkinFx.flash * 0.55})`; ctx.fillRect(0, 0, W, H); }
+  },
+  drawBalloon(ctx, p) {
+    const b = p._balao; if (!b) return; if (performance.now() > b.t) { p._balao = null; return; }
+    const x = p.x, y = p.y - p.r - 44;
+    ctx.save(); ctx.font = `800 15px ${FONT_UI}`; const w = ctx.measureText(b.s).width + 22;
+    roundRect(ctx, x - w / 2, y - 16, w, 30, 12); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 6, y + 13); ctx.lineTo(x, y + 24); ctx.lineTo(x + 7, y + 13); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 6, y + 14); ctx.lineTo(x, y + 24); ctx.lineTo(x + 7, y + 14); ctx.stroke();
+    ctx.restore();
+    text(ctx, b.s, x, y, 15, OUTLINE, 'center', { stroke: false, font: FONT_UI, weight: 800 });
+  },
+};
+
+// moldura do perfil (em volta da foto)
+function drawProfileFrame(ctx, id, x, y, r, t) {
+  if (id === 'prata') {
+    ctx.beginPath(); ctx.arc(x, y, r + 3, 0, TAU); ctx.lineWidth = 4; ctx.strokeStyle = '#d9dde6'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r + 5.5, 0, TAU); ctx.lineWidth = 1.5; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    drawSparkle(ctx, x + r * 0.8, y - r * 0.8, 4 + Math.sin(t * 5) * 1.5, '#ffffff');
+  } else if (id === 'neon') {
+    const k = 0.6 + 0.4 * Math.sin(t * 4);
+    ctx.beginPath(); ctx.arc(x, y, r + 4, 0, TAU); ctx.lineWidth = 7; ctx.strokeStyle = `rgba(0,255,240,${0.25 * k})`; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = `rgba(120,255,250,${0.6 + 0.4 * k})`; ctx.stroke();
+  } else if (id === 'fogo') {
+    ctx.save(); ctx.translate(x, y);
+    for (const [col, sc] of [['#ff5a1f', 1], ['#ffc21a', 0.6]]) {
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, len = r * sc * (0.35 + 0.25 * Math.abs(Math.sin(t * 9 + i * 1.3))); ctx.moveTo(Math.cos(a - 0.25) * r, Math.sin(a - 0.25) * r); ctx.lineTo(Math.cos(a) * (r + len), Math.sin(a) * (r + len) - len * 0.3); ctx.lineTo(Math.cos(a + 0.25) * r, Math.sin(a + 0.25) * r); }
+      ctx.fillStyle = col; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(0, 0, r + 1.5, 0, TAU); ctx.lineWidth = 3; ctx.strokeStyle = '#ff5a1f'; ctx.stroke();
+    ctx.restore();
+  } else if (id === 'arcoiris') {
+    const cols = ['#ff595e', '#ff924c', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93'];
+    for (let i = 0; i < 12; i++) { const a0 = t * 1.5 + i * TAU / 12; ctx.beginPath(); ctx.arc(x, y, r + 3.5, a0, a0 + TAU / 12 + 0.02); ctx.lineWidth = 5; ctx.strokeStyle = cols[i % 6]; ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(x, y, r + 6.5, 0, TAU); ctx.lineWidth = 1.5; ctx.strokeStyle = OUTLINE; ctx.stroke();
+  } else if (id === 'diamante') {
+    ctx.beginPath(); ctx.arc(x, y, r + 3.5, 0, TAU); ctx.lineWidth = 5; ctx.strokeStyle = '#a8e6ff'; ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = i * TAU / 4 - Math.PI / 4, dx = x + Math.cos(a) * (r + 3.5), dy = y + Math.sin(a) * (r + 3.5), s = Math.max(4, r * 0.32);
+      ctx.beginPath(); ctx.moveTo(dx, dy - s); ctx.lineTo(dx + s * 0.7, dy); ctx.lineTo(dx, dy + s); ctx.lineTo(dx - s * 0.7, dy); ctx.closePath();
+      ctx.fillStyle = '#dff6ff'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    }
+    drawSparkle(ctx, x - r * 0.9, y - r * 0.6, 3.5 + Math.sin(t * 6) * 1.5, '#ffffff');
+  }
+}
+
 function drawPlayer(ctx, p, ball, time) {
   drawShadow(ctx, p.x, p.restY - p.y, p.r * 0.95);
-  const kicking = p.isKicking();
+  const kicking = p.isKicking(), sk = p.skin, now = performance.now();
+  ctx.save();
+  if (p.dance) { const s = Math.sin(time * 9); ctx.translate(p.x, p.y + p.r); ctx.rotate(s * 0.2); ctx.translate(-p.x, -(p.y + p.r) - Math.abs(s) * 8); } // dancinha da vitória
+  const pv = p._prov && now < p._prov.until ? p._prov : null;
+  if (pv && pv.k === 'pulinhos') ctx.translate(0, -Math.abs(Math.sin((now - pv.t0) / 1000 * 11)) * 14);
+  if (pv && pv.k === 'cambalhota') { const a = clamp(((now - pv.t0) / 1000 - 0.1) / 0.8, 0, 1), e = a * a * (3 - 2 * a); ctx.translate(p.x, p.y - Math.sin(e * Math.PI) * 34); ctx.rotate(-e * TAU * (p.facing || 1)); ctx.translate(-p.x, -p.y); }
+  if (sk) skinJumpFx(p);
+  if (sk && sk.aura) drawAura(ctx, sk.aura, p.x, p.y, p.r, time);
+  if (sk && sk.pulo === 'asas' && !p.grounded) drawWings(ctx, p.x, p.y, p.r, time);
   if (!kicking) drawShoe(ctx, p);
   const blink = ((time + p.blinkPhase) % 3.4) < 0.11;
-  drawHead(ctx, p.char, p.x, p.y, p.r, p.facing, { mood: kicking ? 'angry' : p.mood, lookX: ball.x, lookY: ball.y, blink });
+  drawHead(ctx, p.char, p.x, p.y, p.r, p.facing, { mood: kicking ? 'angry' : p._rival && now < p._rival.until ? 'sad' : p.mood, lookX: ball.x, lookY: ball.y, blink });
+  if (sk && sk.cabeca) drawHeadItem(ctx, sk.cabeca, p.x, p.y, p.r, p.facing, time, false);
   if (kicking) drawShoe(ctx, p);
+  ctx.restore();
   drawPlayerFx(ctx, p);
+  if (p._rival) drawRivalFx(ctx, p, now);
 }
 
 // =====================================================================
@@ -2204,12 +2688,104 @@ const Menu = {
     if (UI.button(ctx, 'Novidades · v' + VERSION, W - 222, H - 58, 200, 38, { size: 17, color: '#6a4c93' })) return g.openNews();
     const me = Account.ok() ? Account.profile : null;
     if (UI.button(ctx, me ? '' : 'Perfil', 22, H - 58, 200, 38, { size: 17, color: '#2a7fb8' })) { Account.next = ''; return g.go('perfil'); }
-    if (me) { drawAvatar(ctx, me, 44, H - 39, 13); text(ctx, me.n, 64, H - 38, 15, '#fff', 'left', { lw: 3, font: FONT_UI, weight: 800, maxWidth: 148 }); }
+    if (me) { drawAvatar(ctx, me, 44, H - 39, 13); drawProfileFrame(ctx, Shop.moldura(), 44, H - 39, 13, g.time); text(ctx, me.n, 64, H - 38, 15, '#fff', 'left', { lw: 3, font: FONT_UI, weight: 800, maxWidth: 148 }); }
+    if (Shop.titulo()) text(ctx, Shop.titulo(), 122, H - 68, 14, '#ffd60a', 'center', { lw: 3, font: FONT_UI, weight: 800 });
+    if (LOJA_VISIVEL && UI.button(ctx, 'Loja', 236, H - 58, 150, 38, { size: 17, color: '#c98a00' })) { Menu.lojaShow = 0; return g.go('loja'); }
     if (g.seenVersion !== VERSION) {
       ctx.save(); ctx.translate(W - 30, H - 60); ctx.rotate(0.18 + Math.sin(g.time * 4) * 0.05);
       roundRect(ctx, -24, -11, 48, 22, 8); ctx.fillStyle = '#ff595e'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = OUTLINE; ctx.stroke();
       text(ctx, 'NOVO', 0, 1, 12, '#fff', 'center', { lw: 3 }); ctx.restore();
     }
+  },
+
+  // loja de skins: abas, itens e prévia do craque com tudo o que está em uso
+  loja(ctx) {
+    const g = this.g, t = g.time;
+    SkinFx.tick();
+    const all = CharacterRegistry.all();
+    if (!this.lojaChar) this.lojaChar = (g.lastConfig && g.lastConfig.p1) || all[0];
+    if (this.lojaShow) return this.lojaDemo(ctx);
+    this.bg(ctx, 0.66); UI.begin();
+    this.title(ctx, 'LOJA', 50, 44);
+    roundRect(ctx, W - 214, 28, 184, 40, 14); ctx.fillStyle = '#20263a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    text(ctx, Shop.pontos + ' pontos', W - 122, 49, 20, '#ffd60a', 'center', { lw: 4 });
+    if (LOJA_TESTE) text(ctx, 'Teste: tudo liberado', W - 122, 80, 13, '#7dff9a', 'center', { lw: 3, font: FONT_UI, weight: 800 });
+    const cat = this.lojaCat || 'aura';
+    SHOP_CATS.forEach((c, i) => {
+      const x = 30 + (i % 4) * 226, y = 96 + Math.floor(i / 4) * 44;
+      if (UI.button(ctx, c.nome, x, y, 216, 38, { size: 17, color: c.id === cat ? '#c98a00' : undefined })) { this.lojaCat = c.id; SkinFx.prev.length = 0; }
+    });
+    SHOP_ITEMS.filter(it => it.cat === cat).forEach((it, i) => {
+      const x = 30, y = 196 + i * 52, w = 440, h = 44, foc = UI.focus === UI.count, on = Shop.using(it), rr = SHOP_RARITY[it.rar];
+      if (UI.button(ctx, '', x, y, w, h, { color: on ? '#2a9d8f' : undefined })) Shop.toggle(it);
+      const ly = y + h / 2 + (foc ? -1 : 1), col = foc ? OUTLINE : '#fff';
+      ctx.beginPath(); ctx.arc(x + 20, ly, 7, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
+      text(ctx, it.nome, x + 36, ly, 17, col, 'left', { lw: foc ? 0 : 3, stroke: !foc, maxWidth: 250 });
+      text(ctx, on ? '✔ usando' : Shop.has(it) ? it.preco + ' pts' : '🔒 ' + it.preco, x + w - 16, ly, 15, foc ? OUTLINE : on ? '#ffffff' : '#ffd60a', 'right', { lw: 3, stroke: !foc, font: FONT_UI, weight: 800 });
+    });
+    Object.values(SHOP_RARITY).forEach((rr, i) => {
+      const x = 60 + i * 130; ctx.beginPath(); ctx.arc(x, 466, 6, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
+      text(ctx, rr.nome, x + 12, 467, 14, '#cdd6ff', 'left', { lw: 3, font: FONT_UI, weight: 800 });
+    });
+    // prévia
+    const px0 = 490, py0 = 196, pw = 440, ph = 286;
+    drawPanel(ctx, px0, py0, pw, ph);
+    ctx.save(); roundRect(ctx, px0 + 4, py0 + 4, pw - 8, ph - 8, 14); ctx.clip();
+    const me = Account.ok() ? Account.profile : { n: 'Você' };
+    drawAvatar(ctx, me, px0 + 34, py0 + 32, 16); drawProfileFrame(ctx, Shop.moldura(), px0 + 34, py0 + 32, 16, t);
+    text(ctx, me.n, px0 + 58, py0 + 26, 15, '#fff', 'left', { lw: 3, font: FONT_UI, weight: 800, maxWidth: 200 });
+    if (Shop.titulo()) text(ctx, Shop.titulo(), px0 + 58, py0 + 44, 13, '#ffd60a', 'left', { lw: 3, font: FONT_UI, weight: 800 });
+    ctx.save(); ctx.translate(px0 + pw / 2, py0 + ph - 58); ctx.scale(2.2, 2.2); ctx.translate(-480, -GROUND_Y);
+    ctx.fillStyle = '#3f9f4b'; ctx.fillRect(300, GROUND_Y, 360, 60); ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(300, GROUND_Y + 2, 360, 1.5);
+    const fp = this.lojaFake(t), b = this.lojaBall || (this.lojaBall = { r: P.BALL_RADIUS, trail: [], angle: 0, x: 0, y: 0 });
+    b.x = 480 + Math.sin(t * 1.3) * 82; b.y = GROUND_Y - b.r - Math.abs(Math.sin(t * 2.6)) * 55; b.angle = t * 5;
+    SkinFx.target = SkinFx.prev;
+    SkinFx.draw(ctx, SkinFx.prev, true);
+    drawShadow(ctx, b.x, GROUND_Y - b.y - b.r, b.r);
+    drawPlayer(ctx, fp, b, t);
+    drawBall(ctx, b, null, Shop.eq.bola || '');
+    SkinFx.draw(ctx, SkinFx.prev, false);
+    SkinFx.target = null;
+    ctx.restore(); ctx.restore();
+    let d = UI.option(ctx, 'Craque', this.lojaChar.nome, px0 + 20, py0 + ph - 50, pw - 40, 38);
+    if (d) { const i = all.indexOf(this.lojaChar); this.lojaChar = all[(i + d + all.length) % all.length]; }
+    if (UI.button(ctx, 'Voltar', 30, H - 58, 200, 42) || Input.consume('Escape')) { SkinFx.prev.length = 0; return g.go('main'); }
+    if ((cat === 'gol' || cat === 'provoca') && UI.button(ctx, 'Ver no campo', 250, H - 58, 220, 42, { color: '#2a7fb8' })) this.lojaStart();
+  },
+  // jogador de mentira da prévia: anda de um lado para o outro
+  lojaFake(t, x) {
+    const vx = Math.cos(t * 0.9) * 54, f = this.lojaP || (this.lojaP = { r: P.HEAD_RADIUS, fx: {}, blinkPhase: 0, mood: 'happy', grounded: true,
+      get restY() { return GROUND_Y - this.r - 18 * S; }, hasFx() { return false; }, isKicking() { return false; },
+      footPos() { const f = this.facing, a = FOOT_REST_ANGLE, L = FOOT_LEN * S, hx = this.x - f * 4 * S, hy = this.y + this.r - 14 * S; return { x: hx + f * Math.sin(a) * L, y: hy + Math.cos(a) * L, a, hx, hy, L }; } });
+    f.char = this.lojaChar; f.skin = Shop.eq; f.y = f.restY; f.grounded = true; f.vy = 0;
+    if (x !== undefined) { f.x = x; f.vx = 0; f.facing = 1; return f; }
+    f.x = 480 + Math.sin(t * 0.9) * 60; f.vx = vx; f.facing = vx >= 0 ? 1 : -1;
+    const ph = t % 2.4; if (ph < 0.8) { f.y = f.restY - Math.sin(ph / 0.8 * Math.PI) * 24; f.grounded = false; f.vy = ph < 0.4 ? -1 : 1; } // pula de vez em quando
+    return f;
+  },
+  // rival de mentira para ver as provocações
+  lojaRival() {
+    const all = CharacterRegistry.all(), o = this.lojaR || (this.lojaR = Object.assign(Object.create(Object.getPrototypeOf(this.lojaP)), {}));
+    Object.defineProperties(o, Object.getOwnPropertyDescriptors(this.lojaP));
+    o.char = all.find(c => c !== this.lojaChar) || all[0]; o.skin = null; o.x = W / 2 + 170; o.facing = -1; o.dance = false; o._prov = null; o._balao = null; o._wasG = undefined;
+    o.y = o.restY; o.grounded = true;
+    return o;
+  },
+  lojaStart() {
+    const g = this.g; this.lojaShow = performance.now() + 4200; SkinFx.clear();
+    const f = this.lojaFake(g.time, W / 2); f.dance = Shop.eq.provoca === 'danca';
+    this.lojaOther = this.lojaRival(); this.lojaOther._rival = null;
+    Skin.goal(g, f, g.goals[1], SkinFx.list, this.lojaOther);
+  },
+  // comemoração em tela cheia (só para ver o efeito)
+  lojaDemo(ctx) {
+    const g = this.g, f = this.lojaFake(g.time, W / 2), p1 = g.p1;
+    g.p1 = null; this.bg(ctx, 0); g.p1 = p1; UI.begin(); // campo sem os bonecos do fundo
+    const o = this.lojaOther; if (o) { o.y = o.restY; drawPlayer(ctx, o, f, g.time); }
+    drawPlayer(ctx, f, g.ball, g.time);
+    g.drawParticles(ctx); SkinFx.draw(ctx, SkinFx.list, false); Skin.drawOverlay(ctx);
+    text(ctx, 'ESPAÇO ou clique para voltar', W / 2, H - 30, 16, '#fff', 'center', { lw: 4, font: FONT_UI, weight: 800 });
+    if (performance.now() > this.lojaShow || UI.click || Input.consume('Space') || Input.consume('Escape') || UI.enter) { this.lojaShow = 0; f.dance = false; f._prov = null; if (o) o._rival = null; SkinFx.clear(); }
   },
 
   // perfil da conta do online: entrar com o Google, nome e foto, sair e excluir
@@ -2532,6 +3108,7 @@ const Menu = {
     const g = this.g, c = g.champ;
     this.bg(ctx, 0.65);
     if (c.round >= 6) return g.go('champion');
+    if (c.over) return g.go('main'); // campeonato perdido não continua
     UI.begin();
     this.title(ctx, 'CAMPEONATO CERVANTES', 50, 38);
     drawPanel(ctx, 120, 86, 720, 340);
@@ -2612,7 +3189,7 @@ const Menu = {
     text(ctx, pn(1) || g.p2.char.time, W / 2 + 180, 322, 14, pn(1) ? '#7dff9a' : '#cdd6ff', 'center', { lw: 3, maxWidth: 240 });
     const r = m.rules;
     text(ctx, ruleText(r), W / 2, 364, 22, '#ffd60a', 'center', { lw: 5, maxWidth: 620 });
-    const extra = `Campo: ${PITCHES[r.pitch].nome} · Poderes: ${r.powers ? 'sim' : 'não'}` + (r.crazy ? ' · Bola maluca' : '') + (r.type === 'tempo' ? ' · Empate? Gol de ouro decide.' : '');
+    const extra = `Poderes: ${r.powers ? 'sim' : 'não'}` + (r.crazy ? ' · Bola maluca' : '') + (r.type === 'tempo' ? ' · Empate? Gol de ouro decide.' : '');
     text(ctx, extra, W / 2, 390, 14, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 620 });
     ctx.save(); ctx.globalAlpha = 0.55 + 0.45 * Math.sin(g.time * 5);
     text(ctx, online ? `Começa em ${Math.max(1, Math.ceil(m.countT))}...` : 'Aperte ESPAÇO para começar', W / 2, 428, 28, '#fff', 'center', { lw: 6 });
@@ -2661,7 +3238,8 @@ const Menu = {
     drawPanel(ctx, W / 2 - 190, 130, 380, 300);
     this.title(ctx, 'PAUSADO', 180, 44);
     if (UI.button(ctx, 'Continuar', W / 2 - 140, 226, 280, 46)) return g.resume();
-    if (UI.button(ctx, 'Reiniciar partida', W / 2 - 140, 284, 280, 46)) return g.startMatch(g.lastConfig);
+    // no campeonato não dá para recomeçar a partida: perdeu, acabou
+    if (m.mode !== 'champ' && UI.button(ctx, 'Reiniciar partida', W / 2 - 140, 284, 280, 46)) return g.startMatch(g.lastConfig);
     // contra a CPU, desistir é derrota com o placar do momento
     if (m.mode === '2p') { if (UI.button(ctx, 'Sair para o menu', W / 2 - 140, 342, 280, 46)) return g.go('main'); }
     else if (UI.button(ctx, 'Desistir', W / 2 - 140, 342, 280, 46, { color: '#b23a48' })) return g.forfeit();
@@ -2696,7 +3274,6 @@ const Menu = {
       d = UI.option(ctx, 'Gols para vencer', String(o.target), x, y, w, h); if (d) { o.target = GOAL_TARGETS[(i + d + GOAL_TARGETS.length) % GOAL_TARGETS.length]; g.saveOptions(); } y += gap;
     }
     d = UI.option(ctx, 'Bola maluca (partida toda)', o.crazy ? 'Sim' : 'Não', x, y, w, h); if (d) { o.crazy = !o.crazy; g.saveOptions(); } y += gap;
-    d = UI.option(ctx, 'Campo', PITCHES[o.pitch].nome, x, y, w, h); if (d) { o.pitch = (o.pitch + d + PITCHES.length) % PITCHES.length; g.saveOptions(); } y += gap;
     d = UI.option(ctx, 'Poderes', o.powers ? 'Ligados' : 'Desligados', x, y, w, h); if (d) { o.powers = !o.powers; g.saveOptions(); } y += gap;
     if (pend.mode === 'cpu') { d = UI.option(ctx, 'Dificuldade da CPU', DIFFS[o.difficulty].nome, x, y, w, h); if (d) { o.difficulty = g.nextDiff(d); g.saveOptions(); } y += gap; }
     d = UI.option(ctx, 'Replay dos gols', o.replay ? 'Sim' : 'Não', x, y, w, h); if (d) { o.replay = !o.replay; g.saveOptions(); } y += gap;
@@ -2903,7 +3480,7 @@ const Menu = {
     const wu = m.users && m.winner ? Account.peek(m.users[m.winner === 'left' ? 0 : 1]) : null;
     let msg = wu ? `${wu.n} venceu!` : `${wp.char.nome} venceu!`;
     if (m.users) for (let i = 0; i < 2; i++) { const u = Account.peek(m.users[i]); if (u) { drawAvatar(ctx, u, W / 2 + (i ? 170 : -170) - 70, 296, 11); text(ctx, u.n, W / 2 + (i ? 170 : -170) - 54, 297, 13, '#fff', 'left', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 150 }); } }
-    if (m.mode === 'champ') msg = humanWon ? (g.champ.round >= 6 ? 'Você venceu o campeonato!' : 'Rumo à próxima partida!') : 'Não foi dessa vez... tente de novo!';
+    if (m.mode === 'champ') msg = humanWon ? (g.champ.round >= 6 ? 'Você venceu o campeonato!' : 'Rumo à próxima partida!') : `Fim do campeonato: você caiu na ${g.champ.round + 1}ª partida`;
     if (m.wo && m.mode !== 'online') msg = 'Você desistiu';
     else if (m.wo && !m.winner) msg = m.woStay === g.mySide() ? 'O adversário saiu' : 'A sua conexão caiu';
     else if (m.wo) msg = humanWon ? 'Vitória por W.O. (o adversário saiu)' : 'Derrota por W.O. (a sua conexão caiu)';
@@ -2922,7 +3499,7 @@ const Menu = {
     }
     if (m.mode === 'champ') {
       if (humanWon) { if (UI.button(ctx, 'Continuar', W / 2 - 250, 380, 260, 50, o)) return g.go(g.champ.round >= 6 ? 'champion' : 'champTable'); }
-      else if (UI.button(ctx, 'Tentar de novo', W / 2 - 250, 380, 260, 50, o)) return g.startMatch(g.lastConfig);
+      else if (UI.button(ctx, 'Novo campeonato', W / 2 - 250, 380, 260, 50, o)) return g.goSelect('champ'); // perdeu: começa tudo de novo
     } else if (UI.button(ctx, 'Jogar de novo', W / 2 - 250, 380, 260, 50, o)) return g.startMatch(g.lastConfig);
     if (UI.button(ctx, 'Menu', W / 2 + 30, 380, 220, 50, o)) return g.go('main');
   },
@@ -3304,7 +3881,7 @@ const Rank = {
 // resumo das regras mostrado na lista de salas
 function ruleSummary(r) {
   const t = r.type === 'gols' ? `até ${r.target} gols` : r.type === 'ouro' ? 'gol de ouro' : `${r.duration} min`;
-  return [t, PITCHES[r.pitch] ? PITCHES[r.pitch].nome : '', r.powers ? 'poderes' : 'sem poderes', r.crazy ? 'bola maluca' : '', r.replay ? 'replay' : ''].filter(Boolean).join(' · ');
+  return [t, r.powers ? 'poderes' : 'sem poderes', r.crazy ? 'bola maluca' : '', r.replay ? 'replay' : ''].filter(Boolean).join(' · ');
 }
 // nome digitado: sem caracteres de controle, espaços juntos, até 20 letras
 const cleanName = (v, max = 20) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -3591,7 +4168,7 @@ const Net = {
   opponent() { return this.role === 'host' ? this.guest() : this.host(); },
 
   // personagem que viaja pela rede: só o id (todos estão em CHARACTERS)
-  charPayload(c) { return { id: c.id }; },
+  charPayload(c) { return { id: c.id, sk: Shop.netSkin() }; }, // sk: skins da loja (versões antigas ignoram)
   // id desconhecido (ex.: o outro jogador está com uma versão antiga do jogo) vira um adversário genérico
   charFrom(p) {
     if (!p || typeof p !== 'object') return CHARACTERS[0];
@@ -3795,6 +4372,7 @@ const Net = {
     this.seed = Number(mm.seed) | 0;
     const q = mm.q === 'r' ? 'r' : 'a';
     g.startMatch({ mode: 'online', p1: this.charFrom(mm.p1), p2: this.charFrom(mm.p2), rules: q === 'r' ? RANKED_RULES : this.safeRules(mm.rules) });
+    if (this.side === 'left') g.p2.skin = Shop.clean(mm.p2 && mm.p2.sk); else g.p1.skin = Shop.clean(mm.p1 && mm.p1.sk); // skins do adversário
     const opp = this.opponent(), ou = opp && opp.presence && typeof opp.presence.u === 'string' ? opp.presence.u : '';
     const m = g.match; m.users = this.side === 'left' ? [FB.uid, ou] : [ou, FB.uid]; m.q = q;
     if (ou && ou !== FB.uid && /^[0-9]+$/.test(String(mm.id))) {
@@ -3848,8 +4426,7 @@ class Game {
       const r = JSON.parse(localStorage.getItem('cabecudos_regras_v1') || 'null');
       if (r) for (const k of RULE_KEYS) if (k in r) def[k] = r[k];
       // campo salvo pelo id; regras antigas guardavam o índice da lista de antes (0 Clássico, 1 Barra no meio, 2 Áreas, 3 Pinos)
-      if (r && r.pitchId) { const i = PITCHES.findIndex(p => p.id === r.pitchId); def.pitch = i >= 0 ? i : 0; }
-      else if (r && 'pitch' in r) def.pitch = [0, 0, 1, 2][r.pitch] || 0;
+      def.pitch = 0; // só existe o campo clássico
     } catch (e) { /* sem storage: usa o padrão */ }
     return def;
   }
@@ -4062,6 +4639,7 @@ class Game {
     this.p2 = new Player(cfg.p2, 'right', two ? CONTROLS.p2 : null);
     if (cfg.buff > 1) this.p2.stats = Object.assign({}, this.p2.stats, { speed: this.p2.stats.speed * cfg.buff, jump: this.p2.stats.jump * cfg.buff });
     this.ai1 = null; this.ai2 = two || online ? null : (cfg.legend ? new LegendAI(this.p2) : new AI(this.p2, cfg.skill ?? 0.55));
+    (online && Net.side === 'right' ? this.p2 : this.p1).skin = Shop.eq; SkinFx.clear(); // minhas skins da loja (no online, as do adversário chegam em Net.begin)
     const rules = cfg.rules || this.rulesFromOptions();
     this.applyRules(rules);
     this.match = { mode: cfg.mode, rules, state: 'ready', time: rules.duration * 60, scoreL: 0, scoreR: 0, golden: false,
@@ -4105,6 +4683,7 @@ class Game {
     if (m.mode === 'demo') return;
     AudioManager.playGoal(scorer.char); this.excite = 1; this.shake = 10;
     this.spawnConfetti(gl.left ? 40 : W - 40, 150, 60);
+    if (scorer.skin && !this.resim) Skin.goal(this, scorer, gl, null, other);
     const a = side === 'left' ? m.scoreL : m.scoreR, b = side === 'left' ? m.scoreR : m.scoreL;
     Narrator.goal(scorer.char, a, b, m.pendingEnd, other.char);
   }
@@ -4114,8 +4693,9 @@ class Game {
     const humanWon = m.winner === 'left';
     const wp = m.winner === 'left' ? this.p1 : this.p2, lp = wp === this.p1 ? this.p2 : this.p1;
     wp.setMood('happy', 999); lp.setMood('sad', 999);
+    if (wp.skin && wp.skin.provoca === 'danca') wp.dance = true;
     if (m.mode === 'online') m.endFrame = Net.rb.cur; else this.endFx();
-    if (m.mode === 'champ') { const c = this.champ; c.results[c.round] = { won: humanWon, a: m.scoreL, b: m.scoreR }; if (humanWon) c.round++; }
+    if (m.mode === 'champ') { const c = this.champ; c.results[c.round] = { won: humanWon, a: m.scoreL, b: m.scoreR }; if (humanWon) c.round++; else c.over = true; } // é preciso vencer as 6 seguidas
     if (m.mode === 'champ' && humanWon && this.champ.round >= 6) this.excite = 1;
   }
   endFx() {
@@ -4388,12 +4968,16 @@ class Game {
     for (const bo of this.bombs || []) drawBomb(ctx, bo, this.time);
     if (this.streaker) drawStreaker(ctx, this.streaker, this.time);
     if (this.p1) {
+      if (this.screen === 'match') { SkinFx.tick(); SkinFx.draw(ctx, SkinFx.list, true); } // pegadas no chão
       drawShadow(ctx, this.ball.x, GROUND_Y - this.ball.y - this.ball.r, this.ball.r);
       drawPlayer(ctx, this.p1, this.ball, this.time); drawPlayer(ctx, this.p2, this.ball, this.time);
     }
-    drawBall(ctx, this.ball, this.ballMod().color);
+    const mine = this.screen === 'match' && this.match && this.match.mode !== 'demo';
+    const bt = this.ball.lastTouch; // a bola veste a skin de quem tocou por último
+    drawBall(ctx, this.ball, this.ballMod().color, mine && bt && bt.skin ? bt.skin.bola || '' : '');
     for (const gl of this.goals) gl.drawFront(ctx);
     if (this.screen === 'match') this.drawParticles(ctx);
+    if (mine) { SkinFx.draw(ctx, SkinFx.list, false); Skin.drawOverlay(ctx); }
     ctx.restore();
   }
   render() {
@@ -4412,6 +4996,7 @@ class Game {
       case 'setup': Menu.setup(ctx); break;
       case 'online': Menu.online(ctx); break;
       case 'perfil': Menu.perfil(ctx); break;
+      case 'loja': Menu.loja(ctx); break;
       case 'numeros': Menu.numeros(ctx); break;
       case 'ranking': Menu.ranking(ctx); break;
       case 'champion': Menu.champion(ctx); break;
@@ -4442,7 +5027,7 @@ class Game {
 //  Inicialização
 // =====================================================================
 window.addEventListener('load', () => {
-  CharacterRegistry.init();
+  CharacterRegistry.init(); Shop.load();
   Input.init(document.getElementById('game'));
   const game = new Game();
   Net.init();
