@@ -7,8 +7,11 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50,5 L90,15 L88,52 Q83,80 50,96 Q17,80 12,52 L10,15 Z' fill='%23db4a1f'/%3E%3Cg transform='translate(53,48) scale(1.12) translate(-49.25,-51.25)' fill='%23fff'%3E%3Cpath d='M52,29 L56.5,31.3 L33.5,73.5 L29,71.3 Z'/%3E%3Cpath d='M65,29 L69.5,31.3 L46.5,73.5 L42,71.3 Z'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: #070a16; overflow: hidden; }
-  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #070a16; }
+  #wrap { position: fixed; inset: 0; touch-action: none; display: flex; align-items: center; justify-content: center; background: #070a16; }
   #game { display: block; image-rendering: auto; touch-action: none; border-radius: 6px; box-shadow: 0 0 40px rgba(0,0,0,.6); }
+  /* celular: segurar o dedo não seleciona nem abre o menu de copiar */
+  html, body, #wrap, #game { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 </style>
 </head>
 <body>
@@ -134,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.23';
+const VERSION = '3.24';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -144,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.24', data: '06/12', titulo: 'Celular mais firme', itens: ['Os botões ficaram nos cantos de baixo, sem tapar os jogadores', 'Os botões não ficam mais presos depois de soltar o dedo', 'Segurar o dedo na tela não seleciona mais nada nem abre o menu de copiar'] },
   { v: '3.23', data: '06/12', titulo: 'Jogar no celular', itens: ['Botões na tela para andar, pular, chutar e pausar', 'No celular, jogue com o aparelho deitado; 2 Jogadores fica só no computador'] },
   { v: '3.22', data: '06/12', titulo: 'Campo clássico e campeonato sem segunda chance', itens: ['Todas as partidas agora são no campo clássico: as Barras nas áreas e os Pinos saíram', 'No campeonato, perdeu, acabou: é preciso vencer os 6 adversários seguidos para ser campeão'] },
   { v: '3.21', data: '05/12', titulo: 'Novo craque', itens: ['Novo craque: Giogo (Gremistinha FC)'] },
@@ -671,50 +675,59 @@ const Input = {
 // =====================================================================
 const TouchPad = {
   on: (() => { try { return matchMedia('(pointer: coarse) and (hover: none)').matches; /* celular/tablet; notebook com tela de toque continua no teclado */ } catch (e) { return false; } })(),
-  ptrs: new Map(), fsAsked: false, shown: false,
+  held: new Set(), fsAsked: false, shown: false, canvas: null,
+  // botões na faixa abaixo do gramado, nos cantos: o dedo não cobre os craques
   BTNS: [
-    { id: 'left', code: 'ArrowLeft', x: 84, y: H - 78, r: 54, ico: '◀' },
-    { id: 'right', code: 'ArrowRight', x: 214, y: H - 78, r: 54, ico: '▶' },
-    { id: 'jump', code: 'ArrowUp', x: W - 214, y: H - 78, r: 54, ico: 'PULO' },
-    { id: 'kick', code: 'Space', x: W - 84, y: H - 108, r: 62, ico: 'CHUTE' },
+    { id: 'left', code: 'ArrowLeft', x: 60, y: 500, r: 42, ico: '◀' },
+    { id: 'right', code: 'ArrowRight', x: 166, y: 500, r: 42, ico: '▶' },
+    { id: 'jump', code: 'ArrowUp', x: W - 166, y: 500, r: 42, ico: 'PULO' },
+    { id: 'kick', code: 'Space', x: W - 60, y: 500, r: 42, ico: 'CHUTE' },
     { id: 'pause', code: 'Escape', x: W - 36, y: 36, r: 24, ico: 'II' },
   ],
-  hitBtn(x, y) { // área de toque um pouco maior que o desenho
+  pos(t) { const r = this.canvas.getBoundingClientRect(); return [(t.clientX - r.left) / r.width * W, (t.clientY - r.top) / r.height * H]; },
+  hitBtn(x, y) { // área de toque maior que o desenho; toque na borda preta ao lado do campo vale para o botão da beira
+    x = clamp(x, 0, W); y = clamp(y, 0, H);
     let best = null, bd = 1e9;
-    for (const b of this.BTNS) { if (b.id === 'pause' && !this.shown) continue; const d = Math.hypot(x - b.x, y - b.y); if (d < b.r * 1.35 && d < bd) { bd = d; best = b; } }
+    for (const b of this.BTNS) { const d = Math.hypot(x - b.x, y - b.y); if (d < b.r * (b.id === 'pause' ? 1.6 : 1.75) && d < bd) { bd = d; best = b; } }
     return best;
   },
-  press(b) { Input.down[b.code] = true; Input.pressedAt[b.code] = performance.now(); Input.consumed[b.code] = false; },
-  release(b) { for (const v of this.ptrs.values()) if (v === b) return; Input.down[b.code] = false; },
+  // a cada toque, confere quais botões têm um dedo em cima agora; o resto é solto (botão nunca fica preso)
+  sync(touches) {
+    const now = new Set();
+    if (this.shown) for (const t of touches) { const [x, y] = this.pos(t), b = this.hitBtn(x, y); if (b) now.add(b); }
+    for (const b of now) if (!this.held.has(b)) { Input.down[b.code] = true; Input.pressedAt[b.code] = performance.now(); Input.consumed[b.code] = false; Input.clickConsumed = true; }
+    for (const b of this.held) if (!now.has(b)) Input.down[b.code] = false;
+    this.held = now;
+  },
+  releaseAll() { for (const b of this.held) Input.down[b.code] = false; this.held = new Set(); },
   init(canvas) {
+    this.canvas = canvas;
+    const wrap = canvas.parentElement || canvas;
+    // segurar o dedo na tela não seleciona texto nem abre menu (Safari/Chrome do celular)
+    const isField = t => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+    document.addEventListener('selectstart', e => { if (!isField(e.target)) e.preventDefault(); });
+    document.addEventListener('contextmenu', e => { if (!isField(e.target)) e.preventDefault(); });
+    wrap.addEventListener('touchstart', e => { if (e.cancelable && (e.target === canvas || e.target === wrap)) e.preventDefault(); }, { passive: false });
     if (!this.on) return;
-    const pos = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
-    canvas.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'mouse') return;
+    const sync = e => this.sync(e.touches);
+    for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) document.addEventListener(t, sync, { passive: true });
+    document.addEventListener('touchend', () => {
+      AudioManager.unlock(); // no celular o som e a tela cheia só liberam ao soltar o dedo
       if (this.shown && !this.fsAsked) { // tela cheia e celular deitado ao começar a partida
         this.fsAsked = true; const de = document.documentElement;
         try { if (!document.fullscreenElement && de.requestFullscreen) de.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (er) { /* sem tela cheia */ }
       }
-      if (!this.shown) return;
-      const [x, y] = pos(e), b = this.hitBtn(x, y); if (!b) return;
-      this.ptrs.set(e.pointerId, b); this.press(b);
-      Input.clickConsumed = true; // o toque no botão não vale como clique
-    });
-    canvas.addEventListener('pointermove', e => { // arrastar o dedo de ◀ para ▶ troca o lado
-      const cur = this.ptrs.get(e.pointerId); if (!cur || cur.id === 'pause') return;
-      const [x, y] = pos(e), b = this.hitBtn(x, y);
-      if (b && b !== cur && (b.id === 'left' || b.id === 'right') && (cur.id === 'left' || cur.id === 'right')) { this.ptrs.set(e.pointerId, b); this.release(cur); this.press(b); }
-    });
-    const up = e => { const b = this.ptrs.get(e.pointerId); if (!b) return; this.ptrs.delete(e.pointerId); this.release(b); };
-    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    }, { passive: true });
+    const clear = () => this.releaseAll(); // saiu do jogo (notificação, troca de app): solta tudo
+    window.addEventListener('blur', clear); window.addEventListener('pagehide', clear); document.addEventListener('visibilitychange', clear);
   },
   // desenha os botões (só na partida, em aparelho de toque)
   draw(ctx, g) {
     const m = g.match, st = m && m.state;
     this.shown = this.on && g.screen === 'match' && m.mode !== 'demo' && (st === 'playing' || st === 'goal' || st === 'ready') && !(m.mode === 'online' && Net.menuOpen);
-    if (!this.shown) { if (this.ptrs.size) { for (const b of this.ptrs.values()) Input.down[b.code] = false; this.ptrs.clear(); } return; }
+    if (!this.shown) { if (this.held.size) this.releaseAll(); return; }
     for (const b of this.BTNS) {
-      const held = [...this.ptrs.values()].includes(b);
+      const held = this.held.has(b);
       ctx.save(); ctx.globalAlpha = held ? 0.75 : 0.42;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fillStyle = held ? '#ffd60a' : '#20263a'; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
@@ -3268,7 +3281,7 @@ const Menu = {
     text(ctx, online ? `Começa em ${Math.max(1, Math.ceil(m.countT))}...` : TouchPad.on ? 'Toque na tela para começar' : 'Aperte ESPAÇO para começar', W / 2, 428, 28, '#fff', 'center', { lw: 6 });
     ctx.restore();
     const hint = TouchPad.on ? '◀ ▶ andam · PULO pula · CHUTE chuta (segure para o pé ficar no alto) · II pausa' : m.mode === '2p' ? 'J1: A D W + Espaço     J2: ← → ↑ + P     Esc: pausa' : 'WASD (ou setas) andam/pulam · Espaço (ou P) chuta · Esc pausa';
-    text(ctx, hint, W / 2, 492, 15, '#fff', 'center', { lw: 4, font: FONT_UI, weight: 700 });
+    text(ctx, hint, W / 2, 492, 15, '#fff', 'center', { lw: 4, font: FONT_UI, weight: 700, maxWidth: TouchPad.on ? 500 : 900 });
   },
 
   overlayReplay(ctx) {
