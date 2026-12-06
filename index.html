@@ -134,7 +134,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.22';
+const VERSION = '3.23';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -144,6 +144,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.23', data: '06/12', titulo: 'Jogar no celular', itens: ['Botões na tela para andar, pular, chutar e pausar', 'No celular, jogue com o aparelho deitado; 2 Jogadores fica só no computador'] },
   { v: '3.22', data: '06/12', titulo: 'Campo clássico e campeonato sem segunda chance', itens: ['Todas as partidas agora são no campo clássico: as Barras nas áreas e os Pinos saíram', 'No campeonato, perdeu, acabou: é preciso vencer os 6 adversários seguidos para ser campeão'] },
   { v: '3.21', data: '05/12', titulo: 'Novo craque', itens: ['Novo craque: Giogo (Gremistinha FC)'] },
   { v: '3.20', data: '04/12', titulo: 'Escolha de craques', itens: ['Todos os craques aparecem de uma vez na tela de escolha', 'Apertar para baixo sem ninguém logo abaixo leva ao último craque da linha de baixo'] },
@@ -663,6 +664,73 @@ const Input = {
   },
   consumeAny(codes, windowMs) { for (const c of codes) if (this.consume(c, windowMs)) return true; return false; },
   consumeClick() { if (!this.clickConsumed && performance.now() - this.clickAt <= 150) { this.clickConsumed = true; return true; } return false; },
+};
+// =====================================================================
+//  Toque (celular): botões na tela durante a partida. Eles "apertam" as mesmas teclas do teclado
+//  (setas, ↑ e Espaço; o botão de pausa aperta o Esc), então funcionam em todos os modos.
+// =====================================================================
+const TouchPad = {
+  on: (() => { try { return matchMedia('(pointer: coarse) and (hover: none)').matches; /* celular/tablet; notebook com tela de toque continua no teclado */ } catch (e) { return false; } })(),
+  ptrs: new Map(), fsAsked: false, shown: false,
+  BTNS: [
+    { id: 'left', code: 'ArrowLeft', x: 84, y: H - 78, r: 54, ico: '◀' },
+    { id: 'right', code: 'ArrowRight', x: 214, y: H - 78, r: 54, ico: '▶' },
+    { id: 'jump', code: 'ArrowUp', x: W - 214, y: H - 78, r: 54, ico: 'PULO' },
+    { id: 'kick', code: 'Space', x: W - 84, y: H - 108, r: 62, ico: 'CHUTE' },
+    { id: 'pause', code: 'Escape', x: W - 36, y: 36, r: 24, ico: 'II' },
+  ],
+  hitBtn(x, y) { // área de toque um pouco maior que o desenho
+    let best = null, bd = 1e9;
+    for (const b of this.BTNS) { if (b.id === 'pause' && !this.shown) continue; const d = Math.hypot(x - b.x, y - b.y); if (d < b.r * 1.35 && d < bd) { bd = d; best = b; } }
+    return best;
+  },
+  press(b) { Input.down[b.code] = true; Input.pressedAt[b.code] = performance.now(); Input.consumed[b.code] = false; },
+  release(b) { for (const v of this.ptrs.values()) if (v === b) return; Input.down[b.code] = false; },
+  init(canvas) {
+    if (!this.on) return;
+    const pos = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
+    canvas.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse') return;
+      if (this.shown && !this.fsAsked) { // tela cheia e celular deitado ao começar a partida
+        this.fsAsked = true; const de = document.documentElement;
+        try { if (!document.fullscreenElement && de.requestFullscreen) de.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (er) { /* sem tela cheia */ }
+      }
+      if (!this.shown) return;
+      const [x, y] = pos(e), b = this.hitBtn(x, y); if (!b) return;
+      this.ptrs.set(e.pointerId, b); this.press(b);
+      Input.clickConsumed = true; // o toque no botão não vale como clique
+    });
+    canvas.addEventListener('pointermove', e => { // arrastar o dedo de ◀ para ▶ troca o lado
+      const cur = this.ptrs.get(e.pointerId); if (!cur || cur.id === 'pause') return;
+      const [x, y] = pos(e), b = this.hitBtn(x, y);
+      if (b && b !== cur && (b.id === 'left' || b.id === 'right') && (cur.id === 'left' || cur.id === 'right')) { this.ptrs.set(e.pointerId, b); this.release(cur); this.press(b); }
+    });
+    const up = e => { const b = this.ptrs.get(e.pointerId); if (!b) return; this.ptrs.delete(e.pointerId); this.release(b); };
+    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  },
+  // desenha os botões (só na partida, em aparelho de toque)
+  draw(ctx, g) {
+    const m = g.match, st = m && m.state;
+    this.shown = this.on && g.screen === 'match' && m.mode !== 'demo' && (st === 'playing' || st === 'goal' || st === 'ready') && !(m.mode === 'online' && Net.menuOpen);
+    if (!this.shown) { if (this.ptrs.size) { for (const b of this.ptrs.values()) Input.down[b.code] = false; this.ptrs.clear(); } return; }
+    for (const b of this.BTNS) {
+      const held = [...this.ptrs.values()].includes(b);
+      ctx.save(); ctx.globalAlpha = held ? 0.75 : 0.42;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fillStyle = held ? '#ffd60a' : '#20263a'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      ctx.globalAlpha = held ? 1 : 0.85;
+      text(ctx, b.ico, b.x, b.y + 1, b.id === 'pause' ? 16 : b.ico.length > 1 ? 17 : 30, held ? OUTLINE : '#fff', 'center', { lw: held ? 0 : 3, stroke: !held, font: FONT_UI, weight: 800 });
+      ctx.restore();
+    }
+  },
+  // celular em pé: pede para girar
+  drawRotate(ctx) {
+    if (!this.on || window.innerHeight <= window.innerWidth) return;
+    ctx.fillStyle = 'rgba(8,12,30,0.92)'; ctx.fillRect(0, 0, W, H);
+    text(ctx, '⟳', W / 2, H / 2 - 60, 90, '#ffd60a', 'center', { lw: 8 });
+    text(ctx, 'Gire o celular', W / 2, H / 2 + 40, 54, '#fff', 'center', { lw: 8 });
+    text(ctx, 'O jogo é para ser jogado deitado', W / 2, H / 2 + 100, 26, '#cdd6ff', 'center', { lw: 5, font: FONT_UI, weight: 800 });
+  },
 };
 function readControls(c) { return { left: Input.isDown(c.left), right: Input.isDown(c.right), jump: Input.isDown(c.jump), kick: Input.consumeAny(c.kick), kickHold: Input.isDown(c.kick) }; }
 
@@ -2679,12 +2747,12 @@ const Menu = {
     ctx.restore();
     const bx = W / 2 - 150, w = 300, h = 42; let y = 180;
     if (UI.button(ctx, 'Jogar vs CPU', bx, y, w, h)) return g.goSelect('cpu'); y += 52;
-    if (UI.button(ctx, '2 Jogadores', bx, y, w, h)) return g.goSelect('2p'); y += 52;
+    if (!TouchPad.on) { if (UI.button(ctx, '2 Jogadores', bx, y, w, h)) return g.goSelect('2p'); y += 52; } // no celular não cabem dois controles
     if (UI.button(ctx, 'Jogar online', bx, y, w, h, { color: '#2a7fb8' })) return g.goSelect('online'); y += 52;
     if (UI.button(ctx, 'Campeonato', bx, y, w, h)) return g.goSelect('champ'); y += 52;
     if (UI.button(ctx, 'Opções', bx, y, w, h)) return g.go('options'); y += 52;
     if (UI.button(ctx, 'Controles', bx, y, w, h)) return g.go('controls');
-    text(ctx, '↑ ↓ e ENTER ou mouse', W / 2, 522, 14, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
+    text(ctx, TouchPad.on ? 'Toque para escolher' : '↑ ↓ e ENTER ou mouse', W / 2, 522, 14, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
     if (UI.button(ctx, 'Novidades · v' + VERSION, W - 222, H - 58, 200, 38, { size: 17, color: '#6a4c93' })) return g.openNews();
     const me = Account.ok() ? Account.profile : null;
     if (UI.button(ctx, me ? '' : 'Perfil', 22, H - 58, 200, 38, { size: 17, color: '#2a7fb8' })) { Account.next = ''; return g.go('perfil'); }
@@ -3045,9 +3113,14 @@ const Menu = {
         text(ctx, v, x + 210, yy + 1, 18, '#fff', 'left', { lw: 4 });
       });
     };
-    col(60, 'JOGADOR 1', [['A  D', 'Andar'], ['W', 'Pular'], ['ESPAÇO', 'Chutar'], ['ESC', 'Pausar']]);
-    col(500, 'JOGADOR 2', [['← →', 'Andar'], ['↑', 'Pular'], ['P', 'Chutar'], ['ESC', 'Pausar']]);
-    text(ctx, 'Contra a CPU, o Jogador 1 também pode usar as setas + P. Segure o chute para manter o pé no alto.', W / 2, 410, 15, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
+    if (TouchPad.on) { // celular: botões na tela
+      col(280, 'NO CELULAR', [['◀  ▶', 'Andar'], ['PULO', 'Pular'], ['CHUTE', 'Chutar'], ['II', 'Pausar']]);
+      text(ctx, 'Os botões aparecem na partida. Segure o CHUTE para manter o pé no alto. Jogue com o celular deitado.', W / 2, 410, 15, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 860 });
+    } else {
+      col(60, 'JOGADOR 1', [['A  D', 'Andar'], ['W', 'Pular'], ['ESPAÇO', 'Chutar'], ['ESC', 'Pausar']]);
+      col(500, 'JOGADOR 2', [['← →', 'Andar'], ['↑', 'Pular'], ['P', 'Chutar'], ['ESC', 'Pausar']]);
+      text(ctx, 'Contra a CPU, o Jogador 1 também pode usar as setas + P. Segure o chute para manter o pé no alto.', W / 2, 410, 15, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
+    }
     if (UI.button(ctx, 'Voltar', W / 2 - 120, 446, 240, 46) || Input.consume('Escape')) return g.go('main');
   },
 
@@ -3192,9 +3265,9 @@ const Menu = {
     const extra = `Poderes: ${r.powers ? 'sim' : 'não'}` + (r.crazy ? ' · Bola maluca' : '') + (r.type === 'tempo' ? ' · Empate? Gol de ouro decide.' : '');
     text(ctx, extra, W / 2, 390, 14, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 620 });
     ctx.save(); ctx.globalAlpha = 0.55 + 0.45 * Math.sin(g.time * 5);
-    text(ctx, online ? `Começa em ${Math.max(1, Math.ceil(m.countT))}...` : 'Aperte ESPAÇO para começar', W / 2, 428, 28, '#fff', 'center', { lw: 6 });
+    text(ctx, online ? `Começa em ${Math.max(1, Math.ceil(m.countT))}...` : TouchPad.on ? 'Toque na tela para começar' : 'Aperte ESPAÇO para começar', W / 2, 428, 28, '#fff', 'center', { lw: 6 });
     ctx.restore();
-    const hint = m.mode === '2p' ? 'J1: A D W + Espaço     J2: ← → ↑ + P     Esc: pausa' : 'WASD (ou setas) andam/pulam · Espaço (ou P) chuta · Esc pausa';
+    const hint = TouchPad.on ? '◀ ▶ andam · PULO pula · CHUTE chuta (segure para o pé ficar no alto) · II pausa' : m.mode === '2p' ? 'J1: A D W + Espaço     J2: ← → ↑ + P     Esc: pausa' : 'WASD (ou setas) andam/pulam · Espaço (ou P) chuta · Esc pausa';
     text(ctx, hint, W / 2, 492, 15, '#fff', 'center', { lw: 4, font: FONT_UI, weight: 700 });
   },
 
@@ -4631,7 +4704,7 @@ class Game {
     this.ball.reset(); this.acc = 0; this.clearPowers();
   }
   startMatch(cfg) {
-    this.lastConfig = cfg; this.screen = 'match'; UI.reset();
+    this.lastConfig = cfg; this.screen = 'match'; UI.reset(); TouchPad.fsAsked = !!document.fullscreenElement;
     const two = cfg.mode === '2p', online = cfg.mode === 'online';
     // online: os comandos dos dois chegam pelo Rollback, nenhum boneco lê o teclado direto
     SimRng.s = online ? Net.seed : (Math.random() * 2147483647) | 0;
@@ -5020,6 +5093,7 @@ class Game {
         break;
       }
     }
+    TouchPad.draw(ctx, this); TouchPad.drawRotate(ctx);
   }
 }
 
@@ -5028,7 +5102,7 @@ class Game {
 // =====================================================================
 window.addEventListener('load', () => {
   CharacterRegistry.init(); Shop.load();
-  Input.init(document.getElementById('game'));
+  Input.init(document.getElementById('game')); TouchPad.init(document.getElementById('game'));
   const game = new Game();
   Net.init();
   if (Net.readInvite()) game.goSelect('online'); // abriu por um convite: escolhe o craque e entra direto
