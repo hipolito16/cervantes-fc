@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.27';
+const VERSION = '3.28';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.28', data: '07/12', titulo: '2x2 no online', itens: ['Nova sala 2x2: duas duplas, 4 pessoas, cada uma no seu computador', 'Na criação da sala escolha o tipo 2x2; na sala, cada um pode trocar de lado enquanto houver vaga', 'A partida começa quando tiver 2 de cada lado', 'Uma setinha amarela mostra qual é o seu craque', 'O replay volta quando os 4 apertarem um comando ou depois de 30 segundos', 'Se alguém sair no meio, a partida acaba por W.O.', 'O 2x2 ainda não conta para o ranking'] },
   { v: '3.27', data: '07/12', titulo: 'Regras iguais para todos', itens: ['Toda partida agora vai até 7 gols, com poderes e sem bola maluca', 'Não existe mais tela para mudar as regras; contra a CPU você só escolhe a dificuldade', 'O campeonato continua do mesmo jeito', 'No online, Ranqueada e Amistoso têm as mesmas regras: só a Ranqueada vale para o ranking'] },
   { v: '3.26', data: '07/12', titulo: 'Replay em todo gol', itens: ['Todo gol agora tem replay, em todos os modos, inclusive na Ranqueada', 'O lance fica repetindo até você andar, pular ou chutar', 'No modo 2 jogadores, cada um precisa apertar um comando seu para continuar', 'No online, o jogo volta quando os dois apertarem um comando ou depois de 30 segundos, o que dá tempo de baixar o lance', 'No celular, os botões aparecem durante o replay'] },
   { v: '3.25', data: '07/12', titulo: 'Analógico no celular', itens: ['No celular, encoste o polegar em qualquer ponto do lado esquerdo e arraste para os lados para andar', 'PULO e CHUTE ficaram maiores no canto direito, e um toque perto deles já vale'] },
@@ -1118,12 +1119,12 @@ class Ball {
 const SIM_PF = ['x', 'y', 'vx', 'vy', 'r', 'grounded', 'kickT', 'kickCd', 'kickHit', 'kickBuffer', 'jumpCut', 'holdT', 'prevL', 'prevR', 'mood', 'moodT'];
 const SIM_BF = ['x', 'y', 'vx', 'vy', 'angle', 'spin', 'onGround', 'r'];
 const FX_KEYS = ['speed', 'jump', 'size', 'frozen', 'leg'];
-const SIM_MF = ['state', 'time', 'scoreL', 'scoreR', 'golden', 'goalT', 'pendingEnd', 'winner', 'wo', 'lastConceded', 'goalFrame', 'endFrame', 'replayDone', 'replayT', 'skipL', 'skipR'];
+const SIM_MF = ['state', 'time', 'scoreL', 'scoreR', 'golden', 'goalT', 'pendingEnd', 'winner', 'wo', 'lastConceded', 'goalFrame', 'endFrame', 'replayDone', 'replayT', 'skipM'];
 const FOOT_REST_ANGLE = 0.54, FOOT_KICK_ANGLE = 2.0, FOOT_LEN = 23.3;
 const S = P.HEAD_RADIUS / 34; // escala do pé/chuteira em relação ao tamanho da cabeça
 class Player {
-  constructor(char, side, controls) {
-    this.char = char; this.side = side; this.facing = side === 'left' ? 1 : -1;
+  constructor(char, side, controls, pos) {
+    this.char = char; this.side = side; this.pos = pos; this.facing = side === 'left' ? 1 : -1; // pos: fração da largura onde começa (2x2); sem ela, 1/4 do campo
     this.baseR = P.HEAD_RADIUS; this.r = this.baseR; this.controls = controls; this.stats = CharacterRegistry.stats(char);
     this.speedScale = 1; this.mood = 'normal'; this.moodT = 0; this.blinkPhase = Math.random() * 3; this.fx = {};
     this.reset();
@@ -1131,7 +1132,7 @@ class Player {
   get restY() { return GROUND_Y - this.r - 18 * S; }
   reset() {
     this.fx = {}; this.r = this.baseR;
-    this.x = this.side === 'left' ? W * 0.25 : W * 0.75; this.y = this.restY; this.vx = 0; this.vy = 0;
+    this.x = W * (this.pos || (this.side === 'left' ? 0.25 : 0.75)); this.y = this.restY; this.vx = 0; this.vy = 0;
     this.grounded = true; this.kickT = -1; this.kickCd = 0; this.kickHit = false; this.kickBuffer = 0; this.jumpCut = true; this.holdT = 0;
   }
   // efeitos de poderes: speed, jump, size (multiplicadores), frozen e leg (sem chute) — cada um com tempo restante
@@ -3292,11 +3293,12 @@ const Menu = {
     drawPanel(ctx, 150, 86, 660, 380);
     if (m.mode === 'champ') text(ctx, `${g.champ.round + 1}ª PARTIDA DE 6`, W / 2, 116, 20, '#ffd60a', 'center', { lw: 4 });
     else if (m.mode === 'cpu') text(ctx, `CPU: ${DIFFS[g.options.difficulty].nome.toUpperCase()}`, W / 2, 116, 18, '#ffd60a', 'center', { lw: 4 });
-    else if (online) text(ctx, `ONLINE · SALA ${Net.code} · VOCÊ ESTÁ NA ${Net.side === 'left' ? 'ESQUERDA' : 'DIREITA'}`, W / 2, 116, 18, '#ffd60a', 'center', { lw: 4 });
+    else if (online) text(ctx, `ONLINE${g.mates.length ? ' 2X2' : ''} · SALA ${Net.code} · VOCÊ ESTÁ NA ${Net.side === 'left' ? 'ESQUERDA' : 'DIREITA'}`, W / 2, 116, 18, '#ffd60a', 'center', { lw: 4 });
     else text(ctx, '2 JOGADORES', W / 2, 116, 18, '#ffd60a', 'center', { lw: 4 });
     const bob = Math.sin(g.time * 3) * 3;
     drawHead(ctx, g.p1.char, W / 2 - 180, 212 + bob, 62, 1, { mood: 'normal', lookX: W / 2, lookY: 212 });
     drawHead(ctx, g.p2.char, W / 2 + 180, 212 - bob, 62, -1, { mood: 'normal', lookX: W / 2, lookY: 212 });
+    g.mates.forEach((q, i) => drawHead(ctx, q.char, W / 2 + (i ? 290 : -290), 250 + (i ? bob : -bob), 38, i ? -1 : 1, { mood: 'normal', lookX: W / 2, lookY: 212 })); // 2x2: os parceiros
     text(ctx, 'VS', W / 2, 212, 54, '#ff5d5d', 'center', { lw: 9 });
     text(ctx, g.p1.char.nome, W / 2 - 180, 298, 20, '#fff', 'center', { lw: 4, maxWidth: 240 });
     const pn = i => { const u = m.users && Account.peek(m.users[i]); return u ? u.n : null; };
@@ -3343,10 +3345,10 @@ const Menu = {
     }
     const msg = TouchPad.shown ? 'Toque em PULO, CHUTE ou ande para continuar' : 'Ande, pule ou chute para continuar';
     if (m.mode === 'online') { // o lance repete até os dois confirmarem (ou o tempo acabar)
-      const oppOk = Net.side === 'left' ? m.skipR : m.skipL, left = Math.max(0, Math.ceil(m.replayT));
+      const n = g.pl().length, others = (m.skipM | 0) & ~(1 << Net.slot), oc = others.toString(2).split('1').length - 1, oppOk = oc === n - 1, left = Math.max(0, Math.ceil(m.replayT));
       if (go && !Net.skipReq) Net.skipReq = true;
-      hint(Net.skipReq ? 'Esperando o adversário confirmar...' : msg, W / 2, 136);
-      text(ctx, (oppOk && !Net.skipReq ? 'O adversário já confirmou · ' : '') + `volta sozinho em ${left} s`, W / 2, 160, 13, oppOk && !Net.skipReq ? '#7dff9a' : '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 640 });
+      hint(Net.skipReq ? (n > 2 ? 'Esperando os outros confirmarem...' : 'Esperando o adversário confirmar...') : msg, W / 2, 136);
+      text(ctx, (oc && !Net.skipReq ? (n > 2 ? `${oc} de ${n - 1} já confirmaram · ` : 'O adversário já confirmou · ') : '') + `volta sozinho em ${left} s`, W / 2, 160, 13, oc && !Net.skipReq ? '#7dff9a' : '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 640 });
       return;
     }
     hint(msg, W / 2, 136);
@@ -3505,8 +3507,9 @@ const Menu = {
     note('Senha (deixe vazio para qualquer um entrar)', 198, '#fff', 17);
     const pw = TextField.field('rp', cx - 200, 212, 400, 48, { max: 20, value: d.p || '', placeholder: 'sem senha', label: 'Senha da sala' });
     note('Quem tem o link de convite entra sem digitar a senha.', 276);
-    if (UI.option(ctx, 'Tipo', queueName(Net.queue), cx - 200, 292, 400, 40)) Net.queue = rk ? 'a' : 'r';
-    note(rk ? 'Até 7 gols, com poderes. Vale para o ranking.' : 'Até 7 gols, com poderes. Não vale para o ranking.', 350, '#ffd60a');
+    const Q = ['r', 'a', 'd'], dq = UI.option(ctx, 'Tipo', queueName(Net.queue), cx - 200, 292, 400, 40);
+    if (dq) Net.queue = Q[(Math.max(0, Q.indexOf(Net.queue)) + dq + 3) % 3];
+    note(rk ? 'Até 7 gols, com poderes. Vale para o ranking.' : Net.queue === 'd' ? 'Duas duplas, 4 pessoas. Até 7 gols, com poderes. Não vale para o ranking.' : 'Até 7 gols, com poderes. Não vale para o ranking.', 350, '#ffd60a');
     const go = TextField.submitted('rn') || TextField.submitted('rp');
     if (UI.button(ctx, 'Criar sala', cx - 240, 376, 230, 46, { color: '#2a9d8f' }) || go) {
       Net.draft = { n: cleanName(n.value) || cleanName('Sala de ' + (Account.profile ? Account.profile.n : '')), p: cleanName(pw.value) };
@@ -3555,6 +3558,7 @@ const Menu = {
       if (UI.button(ctx, 'Cancelar', bx, 422, bw, bh) || Input.consume('Escape')) Net.leave();
       return;
     }
+    if (Net.duo) return this.onlineRoom4(ctx, note);
     const opp = Net.opponent();
     text(ctx, (Net.roomPw ? '🔒 ' : '') + (Net.roomName || 'Sala ' + Net.code), cx, 126, 26, '#ffd60a', 'center', { lw: 5, maxWidth: 560 });
     note(`Código ${Net.code}` + (host && Net.rules ? '  ·  ' + Net.label() : ''), 158);
@@ -3583,6 +3587,35 @@ const Menu = {
     if (Net.flash && performance.now() < Net.flashT) note(Net.flash, 486, '#7dff9a', 14);
   },
 
+  // sala 2x2: duas colunas (esquerda e direita), cada um pode trocar de lado se houver vaga
+  onlineRoom4(ctx, note) {
+    const g = this.g, cx = W / 2, bh = 44, host = Net.role === 'host', L = Net.members4();
+    text(ctx, (Net.roomPw ? '🔒 ' : '') + (Net.roomName || 'Sala ' + Net.code), cx, 126, 26, '#ffd60a', 'center', { lw: 5, maxWidth: 560 });
+    note(`Código ${Net.code}  ·  2x2 · até 7 gols`, 158);
+    for (const [side, x] of [['left', cx - 200], ['right', cx + 200]]) {
+      text(ctx, side === 'left' ? 'ESQUERDA' : 'DIREITA', x, 186, 18, '#cdd6ff', 'center', { lw: 4 });
+      const T = L.filter(m => m.side === side);
+      for (let i = 0; i < 2; i++) {
+        const y = 222 + i * 62, mb = T[i];
+        if (!mb) { ctx.save(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(g.time * 4); text(ctx, 'Vaga livre', x, y, 15, '#fff', 'center', { lw: 3, font: FONT_UI, weight: 700 }); ctx.restore(); continue; }
+        const ch = mb.me ? Net.myChar : Net.charFrom(mb.ch), u = mb.me ? Account.profile : Account.peek(mb.u);
+        drawHead(ctx, ch, x - 110, y, 24, side === 'left' ? 1 : -1, { mood: mb.me ? 'happy' : 'normal' });
+        text(ctx, u ? u.n : ch.nome, x - 78, y, 15, mb.me ? '#7dff9a' : '#fff', 'left', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 190 });
+      }
+    }
+    text(ctx, 'VS', cx, 252, 34, '#ff5d5d', 'center', { lw: 6 });
+    const meM = L.find(m => m.me);
+    if (meM && UI.button(ctx, 'Trocar de lado', cx - 110, 312, 220, 38, { size: 16 })) { if (host) Net.swap4(Net.sala.me()); else Net.sendMsg({ t: 'sw' }); }
+    if (host) {
+      const ok = Net.canStart4();
+      note(ok ? 'Tudo pronto: 2 de cada lado.' : L.length < 4 ? `Esperando jogadores (${L.length} de 4)...` : 'Precisa ficar 2 de cada lado.', 368, ok ? '#7dff9a' : '#ffd60a', 15);
+      if (UI.button(ctx, 'Começar partida', cx - 310, 380, 300, bh, { color: '#2a9d8f', disabled: !ok }) && ok) return Net.hostStart(g, Net.rules);
+      if (UI.button(ctx, 'Copiar convite', cx + 10, 380, 300, bh)) Net.copyInvite();
+    } else note('Aguardando o anfitrião começar a partida...', 390, '#ffd60a', 16);
+    if (UI.button(ctx, 'Sair da sala', cx - 150, 436, 300, bh, { color: '#b23a48' }) || Input.consume('Escape')) { Net.leave(); return; }
+    if (Net.flash && performance.now() < Net.flashT) note(Net.flash, 494, '#7dff9a', 14);
+  },
+
   overlayEnd(ctx) {
     const g = this.g, m = g.match;
     const a = Math.min(1, m.endT * 2.5);
@@ -3597,6 +3630,7 @@ const Menu = {
     this.title(ctx, head, 116, 46);
     drawHead(ctx, g.p1.char, W / 2 - 170, 210, 52, 1, { mood: m.winner === 'left' ? 'happy' : 'sad' });
     drawHead(ctx, g.p2.char, W / 2 + 170, 210, 52, -1, { mood: m.winner === 'right' ? 'happy' : 'sad' });
+    g.mates.forEach((q, i) => drawHead(ctx, q.char, W / 2 + (i ? 260 : -260), 228, 34, i ? -1 : 1, { mood: m.winner === q.side ? 'happy' : 'sad' })); // 2x2
     text(ctx, `${m.scoreL}  x  ${m.scoreR}`, W / 2, 210, 58, '#fff', 'center', { lw: 9 });
     text(ctx, g.p1.char.time, W / 2 - 170, 280, 14, '#cdd6ff', 'center', { lw: 3, maxWidth: 200 });
     text(ctx, g.p2.char.time, W / 2 + 170, 280, 14, '#cdd6ff', 'center', { lw: 3, maxWidth: 200 });
@@ -3605,6 +3639,7 @@ const Menu = {
     if (m.users) for (let i = 0; i < 2; i++) { const u = Account.peek(m.users[i]); if (u) { drawAvatar(ctx, u, W / 2 + (i ? 170 : -170) - 70, 296, 11); text(ctx, u.n, W / 2 + (i ? 170 : -170) - 54, 297, 13, '#fff', 'left', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 150 }); } }
     if (m.mode === 'champ') msg = humanWon ? (g.champ.round >= 6 ? 'Você venceu o campeonato!' : 'Rumo à próxima partida!') : `Fim do campeonato: você caiu na ${g.champ.round + 1}ª partida`;
     if (m.wo && m.mode !== 'online') msg = 'Você desistiu';
+    else if (m.wo && g.mates.length) msg = (humanWon ? 'Vitória por W.O.' : !m.winner ? 'Partida encerrada' : 'Derrota por W.O.') + (m.woStay === g.mySide() ? ' (alguém da outra dupla saiu)' : ' (alguém da sua dupla saiu)');
     else if (m.wo && !m.winner) msg = m.woStay === g.mySide() ? 'O adversário saiu' : 'A sua conexão caiu';
     else if (m.wo) msg = humanWon ? 'Vitória por W.O. (o adversário saiu)' : 'Derrota por W.O. (a sua conexão caiu)';
     text(ctx, msg + (m.golden ? '  (gol de ouro)' : ''), W / 2, 322, 22, '#ffd60a', 'center', { lw: 5, maxWidth: 560 });
@@ -3616,7 +3651,7 @@ const Menu = {
     }
     if (m.mode === 'online') {
       // revanche: mesmas regras, os lados trocam
-      if (UI.button(ctx, 'Jogar de novo', W / 2 - 250, 380, 260, 50, { disabled: !ready || !Net.guest() })) return Net.hostStart(g, m.rules);
+      if (UI.button(ctx, 'Jogar de novo', W / 2 - 250, 380, 260, 50, { disabled: !ready || !(Net.duo ? Net.canStart4() : Net.guest()) })) return Net.hostStart(g, m.rules);
       if (UI.button(ctx, 'Voltar para a sala', W / 2 + 30, 380, 220, 50, o)) { Net.hostBackToLobby(); return g.go('online'); }
       return;
     }
@@ -3912,7 +3947,7 @@ function drawAvatar(ctx, prof, x, y, r) {
 // partidas/{mid}: { u1, u2, c1, c2, a, b, q, w?, t } — o banco só aceita se os relatos dos dois baterem (no W.O., o de quem ficou na frente)
 // a = gols de quem jogou na esquerda (u1), b = da direita (u2); q: 'r' Ranqueada, 'a' Amistoso
 const RANKED_RULES = { type: 'gols', duration: 3, target: 7, goalSize: 0, pitch: 0, powers: true, crazy: false, replay: true };
-const queueName = q => (q === 'r' ? 'Ranqueada' : 'Amistoso');
+const queueName = q => (q === 'r' ? 'Ranqueada' : q === 'd' ? '2x2' : 'Amistoso');
 const Results = {
   start(r) { return FB.req(`relatos/${r.mid}/${FB.uid}`, 'PUT', { u1: r.u1, u2: r.u2, q: r.q, t: { '.sv': 'timestamp' } }); },
   // shortcut: no W.O. vale o placar que quem ficou mandou; se virar problema, mandar o placar parcial a cada gol
@@ -4037,7 +4072,7 @@ const PeerRoom = {
     const config = { iceServers: await Ice.get() };
     return new Promise((resolve, reject) => {
       const Peer = window.Peer, roomId = 'cabfc-v1-' + name;
-      let peer = null, hub = false, done = false, mine = {}, snap = [], msgFn = null;
+      let peer = null, hub = false, done = false, mine = {}, snap = [], msgFn = null, relay = false;
       const peers = new Map(), conns = new Set();
       const myId = () => (peer && peer.id) || 'eu';
       const rebuild = () => {
@@ -4050,7 +4085,7 @@ const PeerRoom = {
         if (!m || typeof m !== 'object' || typeof m.from !== 'string') return;
         if (m.type === 'pres') { peers.set(m.from, { id: m.from, presence: m.presence && typeof m.presence === 'object' ? m.presence : {}, t: Date.now() }); if (hub) sendAll(m, c); }
         else if (m.type === 'bye') { peers.delete(m.from); if (hub) sendAll(m, c); }
-        else if (m.type === 'g') { if (msgFn) msgFn(m.d, m.from); return; } // comandos do jogo: só entre os dois
+        else if (m.type === 'g') { if (hub && relay) sendAll(m, c); if (msgFn) msgFn(m.d, m.from); return; } // comandos do jogo; no 2x2 o anfitrião repassa aos outros
         rebuild();
       };
       const attach = (c) => {
@@ -4082,6 +4117,7 @@ const PeerRoom = {
         send(d) { sendAll({ type: 'g', from: myId(), d }); },
         me() { return myId(); },
         isHub() { return hub; },
+        setRelay(v) { relay = !!v; },
         onMsg(fn) { msgFn = fn; },
         onPeers() { return () => {}; },
         on() { return () => {}; },
@@ -4124,51 +4160,62 @@ function simHash(st) { const t = JSON.stringify(st); let h = 0x811c9dc5; for (le
 // estado vindo da rede: confere o formato antes de usar
 function validSim(s) {
   const o = v => v && typeof v === 'object' && !Array.isArray(v);
-  return o(s) && o(s.a) && o(s.b) && o(s.a.fx) && o(s.b.fx) && o(s.c) && o(s.m) && Array.isArray(s.pu) && Array.isArray(s.bo) && Array.isArray(s.gh) && s.gh.length === 2 && o(s.gf);
+  return o(s) && o(s.a) && o(s.b) && o(s.a.fx) && o(s.b.fx) && (s.e === undefined || (Array.isArray(s.e) && s.e.length <= 2 && s.e.every(q => o(q) && o(q.fx)))) && o(s.c) && o(s.m) && Array.isArray(s.pu) && Array.isArray(s.bo) && Array.isArray(s.gh) && s.gh.length === 2 && o(s.gf);
 }
 class Rollback {
-  constructor(g, side, id, delay) {
-    this.g = g; this.me = side === 'left' ? 0 : 1; this.id = id; this.D = delay;
+  // slot: 0 esquerda, 1 direita, 2 parceiro da esquerda, 3 parceiro da direita (2x2); n: quantos jogam
+  constructor(g, slot, id, delay, n = 2) {
+    this.g = g; this.me = slot; this.n = n; this.id = id; this.D = delay;
     this.frame = 0; this.cur = 0; this.floor = 0;      // frame: próximo quadro a simular
-    this.inp = [[], []]; this.used = [];                // comandos por quadro (bits); used: o do adversário usado em cada quadro
-    this.lastRemote = -1; this.remoteFrame = 0; this.remoteAck = -1;
+    this.R = []; for (let i = 0; i < n; i++) if (i !== slot) this.R.push(i); // os outros jogadores
+    const arr = v => Array.from({ length: n }, () => (typeof v === 'function' ? v() : v));
+    this.inp = arr(() => []); this.used = arr(() => []); // comandos por quadro (bits); used: o de cada outro usado em cada quadro
+    this.lastRemote = arr(-1); this.remoteFrame = arr(0); this.remoteAck = arr(-1); this.recv = arr(performance.now());
     this.redo = Infinity; this.force = null; this.snaps = new Array(ROLL.RING);
-    this.acc = 0; this.stallT = 0; this.lastRecv = performance.now(); this.lastSend = 0;
+    this.acc = 0; this.stallT = 0; this.lastSend = 0;
     this.nextHash = ROLL.HASH_EVERY; this.myHash = new Map(); this.hostHash = new Map(); this.askT = -1e9; this.resyncs = 0;
     this.fill();
   }
   // meus comandos dos primeiros quadros do atraso: parado
   fill() { for (let f = this.frame; f < this.frame + this.D; f++) if (this.inp[this.me][f] === undefined) this.inp[this.me][f] = 0; }
-  silence() { return performance.now() - this.lastRecv; }
+  // silêncio do jogador mais quieto (no 2x2, um que caiu basta)
+  silence() { const now = performance.now(); return Math.max(...this.R.map(r => now - this.recv[r])); }
+  quiet() { const now = performance.now(); return this.R.reduce((a, r) => (now - this.recv[r] > now - this.recv[a] ? r : a), this.R[0]); }
   lost() { return this.silence() > ROLL.LOST_MS; }
-  // quadro até onde os comandos dos dois já são conhecidos (o estado no começo dele é definitivo)
-  confirmed() { return Math.min(this.lastRemote + 1, this.frame); }
-  onMsg(d) {
-    this.lastRecv = performance.now();
-    if (d.t === 'i') this.onInput(d);
+  minRemote() { return Math.min(...this.R.map(r => this.lastRemote[r])); }
+  // quadro até onde os comandos de todos já são conhecidos (o estado no começo dele é definitivo)
+  confirmed() { return Math.min(this.minRemote() + 1, this.frame); }
+  onMsg(d, r) {
+    if (!this.R.includes(r)) return;
+    this.recv[r] = performance.now();
+    if (d.t === 'i') this.onInput(d, r);
     else if (d.t === 'h' && Number.isInteger(d.f)) { this.hostHash.set(d.f, d.h); this.compare(d.f); }
     else if (d.t === 'r' && Net.role === 'host') this.sendState();
-    else if (d.t === 'q') this.quit = true; // o adversário saiu da sala no meio da partida
+    else if (d.t === 'q') this.quit = r + 1; // alguém saiu da sala no meio da partida (guarda quem: slot + 1)
     else if (d.t === 's' && Net.role !== 'host' && Number.isInteger(d.f) && d.f >= 0 && validSim(d.s)) this.force = { f: d.f, s: d.s };
   }
-  onInput(d) {
-    const R = 1 - this.me, s = d.s, arr = d.i;
+  onInput(d, r) {
+    const s = d.s, arr = d.i;
     if (!Number.isInteger(s) || s < 0 || s > this.frame + 5000 || !Array.isArray(arr) || arr.length > ROLL.SEND_MAX) return;
-    if (Number.isInteger(d.f)) this.remoteFrame = Math.max(this.remoteFrame, d.f);
-    if (Number.isInteger(d.a)) this.remoteAck = Math.max(this.remoteAck, d.a);
+    if (Number.isInteger(d.f)) this.remoteFrame[r] = Math.max(this.remoteFrame[r], d.f);
+    const ack = Array.isArray(d.a) ? d.a[this.me] : null;
+    if (Number.isInteger(ack)) this.remoteAck[r] = Math.max(this.remoteAck[r], ack);
+    const mine = this.inp[r];
     for (let k = 0; k < arr.length; k++) {
-      const f = s + k; if (this.inp[R][f] !== undefined) continue;
-      const b = arr[k] & 63; this.inp[R][f] = b;
-      if (f < this.frame && this.used[f] !== b) this.redo = Math.min(this.redo, f); // previsão errada: refazer daqui
+      const f = s + k; if (mine[f] !== undefined) continue;
+      const b = arr[k] & 63; mine[f] = b;
+      if (f < this.frame && this.used[r][f] !== b) this.redo = Math.min(this.redo, f); // previsão errada: refazer daqui
     }
-    while (this.inp[R][this.lastRemote + 1] !== undefined) this.lastRemote++;
+    while (mine[this.lastRemote[r] + 1] !== undefined) this.lastRemote[r]++;
   }
   stepFrame() {
-    const f = this.frame, R = 1 - this.me, g = this.g;
+    const f = this.frame, g = this.g;
     this.snaps[f % ROLL.RING] = { f, s: g.saveSim() };
-    const known = this.inp[R][f], rb = known !== undefined ? known : (this.inp[R][this.lastRemote] || 0) & ~40; // previsão: segura o mesmo, sem chute novo nem pular replay
-    this.used[f] = rb;
-    const io = []; io[this.me] = unpackIn(this.inp[this.me][f] || 0); io[R] = unpackIn(rb);
+    const io = []; io[this.me] = unpackIn(this.inp[this.me][f] || 0);
+    for (const r of this.R) {
+      const known = this.inp[r][f], rb = known !== undefined ? known : (this.inp[r][this.lastRemote[r]] || 0) & ~40; // previsão: segura o mesmo, sem chute novo nem pular replay
+      this.used[r][f] = rb; io[r] = unpackIn(rb);
+    }
     this.cur = f; g.step(P.FIXED_DT, io); this.frame++;
   }
   // volta ao quadro salvo e refaz até o atual (sons, partículas e avisos ficam como estavam)
@@ -4192,11 +4239,11 @@ class Rollback {
     const g = this.g, m = g.match;
     this.resim();
     // quem está adiantado anda 10% mais devagar até os dois se alinharem
-    const ahead = this.frame - (this.remoteFrame + Net.rtt / 2 / (1000 * P.FIXED_DT));
+    const ahead = this.frame - (Math.min(...this.R.map(r => this.remoteFrame[r])) + Net.rtt / 2 / (1000 * P.FIXED_DT));
     this.acc += dt * (ahead > 2 ? 0.9 : 1);
     let n = 0, stalled = false;
     while (this.acc >= P.FIXED_DT && n < 24) {
-      if (this.frame - this.lastRemote - 1 >= ROLL.MAX) { stalled = true; break; } // já previu ~150 ms: espera o adversário
+      if (this.frame - this.minRemote() - 1 >= ROLL.MAX) { stalled = true; break; } // já previu ~150 ms: espera quem está atrasado
       const live = m.state === 'playing' && !Net.menuOpen;
       this.inp[this.me][this.frame + this.D] = packIn(live ? readControls(CONTROLS.solo) : NO_INPUT) | (m.state === 'replay' && Net.skipReq ? 32 : 0);
       this.stepFrame(); this.acc -= P.FIXED_DT; n++;
@@ -4208,9 +4255,9 @@ class Rollback {
   // manda meus comandos desde o último que o adversário confirmou (repetir cobre pacote perdido)
   send() {
     const now = performance.now(); if (now - this.lastSend < 14) return; this.lastSend = now;
-    const mine = this.inp[this.me], s = this.remoteAck + 1, end = Math.min(this.frame + this.D, s + ROLL.SEND_MAX), arr = [];
+    const mine = this.inp[this.me], s = Math.min(...this.R.map(r => this.remoteAck[r])) + 1, end = Math.min(this.frame + this.D, s + ROLL.SEND_MAX), arr = [];
     for (let f = s; f < end; f++) arr.push(mine[f] | 0);
-    Net.sendMsg({ t: 'i', id: this.id, f: this.frame, s, i: arr, a: this.lastRemote });
+    Net.sendMsg({ t: 'i', id: this.id, sl: this.me, f: this.frame, s, i: arr, a: this.lastRemote }); // a: até onde recebi de cada um
   }
   hashes() {
     const conf = this.confirmed();
@@ -4219,7 +4266,7 @@ class Rollback {
       const sn = this.snaps[F % ROLL.RING], st = F === this.frame ? this.g.saveSim() : sn && sn.f === F ? sn.s : null;
       if (!st) continue;
       const h = simHash(st);
-      if (Net.role === 'host') Net.sendMsg({ t: 'h', id: this.id, f: F, h });
+      if (Net.role === 'host') Net.sendMsg({ t: 'h', id: this.id, sl: this.me, f: F, h });
       else { this.myHash.set(F, h); this.compare(F); }
     }
   }
@@ -4227,18 +4274,18 @@ class Rollback {
     const a = this.myHash.get(F), b = this.hostHash.get(F);
     if (a === undefined || b === undefined) return;
     for (const mp of [this.myHash, this.hostHash]) for (const k of mp.keys()) if (k <= F) mp.delete(k);
-    if (a !== b && performance.now() - this.askT > 1000) { this.askT = performance.now(); this.resyncs++; Net.sendMsg({ t: 'r', id: this.id }); }
+    if (a !== b && performance.now() - this.askT > 1000) { this.askT = performance.now(); this.resyncs++; Net.sendMsg({ t: 'r', id: this.id, sl: this.me }); }
   }
   sendState() {
     const C = this.confirmed(), sn = this.snaps[C % ROLL.RING];
     const st = C === this.frame ? this.g.saveSim() : sn && sn.f === C ? sn.s : null;
-    if (st) Net.sendMsg({ t: 's', id: this.id, f: C, s: st });
+    if (st) Net.sendMsg({ t: 's', id: this.id, sl: this.me, f: C, s: st });
   }
   // gol e fim de jogo: a festa só começa quando os dois PCs confirmaram o lance
   confirmFx() {
     const g = this.g, m = g.match, conf = this.confirmed();
     if (m.state === 'goal' && m.goalFrame >= 0 && m.goalFrame < conf && m.goalShown !== m.goalFrame) {
-      m.goalShown = m.goalFrame; m.goalAnim = 0; g.celebrateGoal(m.lastScorer === g.p1 ? 'left' : 'right');
+      m.goalShown = m.goalFrame; m.goalAnim = 0; g.celebrateGoal(m.lastScorer ? m.lastScorer.side : 'left');
     }
     if (m.state === 'ended' && m.endFrame >= 0 && m.endFrame < conf && !m.endShown) { m.endShown = true; m.endT = 0; g.endFx(); }
   }
@@ -4255,6 +4302,8 @@ const Net = {
   accepted: null, joined: false, joinT: 0, flash: '', flashT: 0, queue: 'r',
   // key: identifica este convidado se ele cair e voltar; guestKey: a do convidado aceito (anfitrião)
   key: Math.random().toString(36).slice(2, 12), guestKey: '', rejoining: false, rejoinT: 0, skipReq: false,
+  // 2x2: duo = sala de duplas; acc4: convidados aceitos { peer, k } (até 3); slot: meu lugar na partida (0 e 2 esquerda, 1 e 3 direita)
+  duo: false, acc4: [], slot: 0,
   // carrega o PeerJS (conexão direta entre os navegadores, sem login); chamadas juntas esperam a mesma carga
   init() {
     if (!this._init) this._init = (async () => {
@@ -4289,6 +4338,32 @@ const Net = {
   // anfitrião: só conta o convidado que ele aceitou (senha certa e sala não cheia)
   guest() { return this.accepted ? this.others().find(p => p.peer === this.accepted && p.presence && p.presence.role === 'guest') : undefined; },
   opponent() { return this.role === 'host' ? this.guest() : this.host(); },
+  // 2x2: quem está na sala e de que lado (o anfitrião decide e põe em presence.tm)
+  tm() { const h = this.role === 'host' ? null : this.host(), t = this.role === 'host' ? this.team4 : h && h.presence && h.presence.tm; return t && typeof t === 'object' ? t : {}; },
+  members4() {
+    const t = this.tm(), me = this.sala ? this.sala.me() : '', list = [];
+    const add = (id, pr, isMe) => { if (t[id] === 'left' || t[id] === 'right') list.push({ id, side: t[id], ch: pr.ch, u: pr.u, me: isMe }); };
+    add(me, { ch: this.charPayload(this.myChar), u: FB.uid }, true);
+    for (const p of this.others()) if (p.presence && (p.presence.role === 'host' || p.presence.role === 'guest')) add(p.peer, p.presence, false);
+    return list;
+  },
+  canStart4() { const L = this.members4(); return L.length === 4 && L.filter(x => x.side === 'left').length === 2; },
+  // troca de lado (o anfitrião confere se cabe: 2 por lado)
+  swap4(id) {
+    const t = this.team4, cur = t[id]; if (!cur) return;
+    const to = cur === 'left' ? 'right' : 'left';
+    if (Object.values(t).filter(v => v === to).length >= 2) return;
+    t[id] = to; this.setPresence({ tm: Object.assign({}, t) });
+  },
+  // 2x2: limpa quem saiu da sala (fora da partida) e põe quem chegou no lado com menos gente
+  sync4() {
+    const t = this.team4, me = this.sala.me(), here = new Set(this.others().map(p => p.peer));
+    if (!this.rb) this.acc4 = this.acc4.filter(e => here.has(e.peer));
+    const keep = new Set([me, ...this.acc4.map(e => e.peer)]); let ch = false;
+    for (const id of Object.keys(t)) if (!keep.has(id)) { delete t[id]; ch = true; }
+    for (const id of keep) if (!t[id]) { const l = Object.values(t).filter(v => v === 'left').length; t[id] = l < 2 ? 'left' : 'right'; ch = true; }
+    if (ch) this.setPresence({ tm: Object.assign({}, t) });
+  },
 
   // personagem que viaja pela rede: só o id (todos estão em CHARACTERS)
   charPayload(c) { return { id: c.id, sk: Shop.netSkin() }; }, // sk: skins da loja (versões antigas ignoram)
@@ -4330,7 +4405,7 @@ const Net = {
     } finally { this.busy = ''; }
   },
   card(st) { return { n: this.roomName, p: !!this.roomPw, st, r: this.label() }; },
-  label() { return this.queue === 'r' ? 'Ranqueada · até 7 gols' : 'Amistoso · ' + ruleSummary(this.rules); },
+  label() { return this.queue === 'r' ? 'Ranqueada · até 7 gols' : this.queue === 'd' ? '2x2 · até 7 gols' : 'Amistoso · ' + ruleSummary(this.rules); },
   async joinRoom(code, pw) {
     if (this.busy) return;
     this.busy = 'Entrando na sala...'; this.status = ''; this.roomPw = pw || ''; this.roomName = '';
@@ -4346,8 +4421,10 @@ const Net = {
       if (role === 'host' ? !hub : hub) { s.leave(); return role === 'host' ? 'taken' : 'empty'; }
       this.sala = s; this.code = code; this.role = role; this.joinedAt = performance.now(); this.curMatchId = null; this.hostLeft = null; this.rtt = 100;
       this.accepted = null; this.joined = role === 'host'; this.joinT = -1e9; this.flash = '';
+      this.duo = role === 'host' && this.queue === 'd'; this.acc4 = []; this.team4 = {}; s.setRelay(this.duo);
       s.onMsg((d, from) => this.onMsg(d, from));
-      await s.presence({ role, ch: this.charPayload(this.myChar), u: FB.uid, m: null });
+      await s.presence({ role, ch: this.charPayload(this.myChar), u: FB.uid, m: null, q: role === 'host' ? this.queue : null });
+      if (this.duo) this.sync4();
       return true;
     } catch (e) {
       this.sala = null; this.role = null;
@@ -4394,15 +4471,15 @@ const Net = {
   // mantém o cartaz vivo e com o status certo: esperando, completa ou em jogo
   publish(g, now) {
     if (!this.listed || this.pubBusy) return;
-    const st = g.screen === 'match' && g.match && g.match.mode === 'online' ? 'j' : this.guest() ? 'f' : 'w';
+    const st = g.screen === 'match' && g.match && g.match.mode === 'online' ? 'j' : (this.duo ? this.acc4.length >= 3 : this.guest()) ? 'f' : 'w';
     if (st === this.pubSt && now - this.pubT < ROOM_BEAT_MS) return;
     this.pubBusy = true; const code = this.listed;
     FB.put(code, this.card(st)).then(() => { if (this.listed === code) this.pubSt = st; }).catch(() => {}).finally(() => { this.pubBusy = false; this.pubT = performance.now(); });
   },
   async leave(msg) {
     if (this.role === 'host') this.unlist(false);
-    if (this.rb) this.sendMsg({ t: 'q', id: this.rb.id }); // saiu no meio: o outro vence por W.O. na hora
-    const s = this.sala; this.sala = null; this.role = null; this.curMatchId = null; this.menuOpen = false; this.rb = null; this.accepted = null; this.guestKey = ''; this.joined = false; this.view = 'list';
+    if (this.rb) this.sendMsg({ t: 'q', id: this.rb.id, sl: this.rb.me }); // saiu no meio: W.O. na hora
+    const s = this.sala; this.sala = null; this.role = null; this.curMatchId = null; this.menuOpen = false; this.rb = null; this.accepted = null; this.guestKey = ''; this.joined = false; this.view = 'list'; this.duo = false; this.acc4 = []; this.team4 = {};
     this.status = msg || '';
     if (s) { try { await s.leave(); } catch (e) { /* já saiu */ } }
   },
@@ -4411,13 +4488,14 @@ const Net = {
   sendMsg(d) { if (this.sala && this.sala.send) this.sala.send(d); },
   onMsg(d, from) {
     if (!d || typeof d !== 'object') return;
-    if (d.t === 'p') return this.sendMsg({ t: 'P', ts: d.ts });
-    if (d.t === 'P') { const r = performance.now() - Number(d.ts); if (r >= 0 && r < 5000) this.rtt += (r - this.rtt) * 0.2; return; }
+    if (d.t === 'p') return this.sendMsg({ t: 'P', ts: d.ts, to: from });
+    if (d.t === 'P') { if (d.to && this.sala && d.to !== this.sala.me()) return; const r = performance.now() - Number(d.ts); if (r >= 0 && r < 5000) this.rtt += (r - this.rtt) * 0.2; return; } // no 2x2 chegam respostas dos outros: só conta a minha
     if (this.role === 'host') {
-      if (d.t === 'join') return this.onJoin(d, from);
-      if (from !== this.accepted) return; // só o convidado aceito joga
+      if (d.t === 'join') return this.duo ? this.onJoin4(d, from) : this.onJoin(d, from);
+      if (this.duo ? !this.acc4.some(e => e.peer === from) : from !== this.accepted) return; // só os convidados aceitos jogam
+      if (this.duo && d.t === 'sw' && !this.rb) return this.swap4(from);
     } else if (d.t === 'acc') return this.onAcc(d);
-    if (this.rb && d.id === this.rb.id) this.rb.onMsg(d);
+    if (this.rb && d.id === this.rb.id) this.rb.onMsg(d, Number.isInteger(d.sl) ? d.sl : 1 - this.rb.me);
   },
   // anfitrião: confere a senha e se a sala já tem adversário
   onJoin(d, from) {
@@ -4429,10 +4507,22 @@ const Net = {
     if (!why) { this.accepted = from; this.guestKey = typeof d.k === 'string' ? d.k.slice(0, 20) : ''; }
     this.sendMsg({ t: 'acc', to: from, ok: !why, why, n: this.roomName, p: !!this.roomPw });
   },
+  // 2x2: até 3 convidados; quem cai na partida volta para a mesma vaga pela chave
+  onJoin4(d, from) {
+    if (typeof from !== 'string') return;
+    const k = typeof d.k === 'string' ? d.k.slice(0, 20) : '', old = k && this.acc4.find(e => e.k === k), already = this.acc4.some(e => e.peer === from);
+    const why = old || already ? '' : this.rb || this.acc4.length >= 3 ? 'cheia' : this.roomPw && String(d.pw || '') !== this.roomPw ? 'senha' : '';
+    if (!why) {
+      if (old && old.peer !== from) { const side = this.team4[old.peer]; delete this.team4[old.peer]; if (side) this.team4[from] = side; old.peer = from; this.setPresence({ tm: Object.assign({}, this.team4) }); }
+      else if (!old && !already) this.acc4.push({ peer: from, k });
+      this.sync4();
+    }
+    this.sendMsg({ t: 'acc', to: from, ok: !why, why, n: this.roomName, p: !!this.roomPw, q: this.queue });
+  },
   // convidado: resposta do anfitrião
   onAcc(d) {
     if (this.joined || !this.sala || d.to !== this.sala.me()) return;
-    if (d.ok) { this.joined = true; this.roomName = cleanName(d.n) || 'Sala ' + this.code; return; }
+    if (d.ok) { this.joined = true; this.roomName = cleanName(d.n) || 'Sala ' + this.code; this.duo = d.q === 'd'; this.queue = this.duo ? 'd' : this.queue; return; }
     const code = this.code, name = this.pwName || cleanName(d.n);
     this.leave(d.why === 'cheia' ? 'Essa sala já está completa.' : '');
     if (d.why === 'senha') { this.view = 'pw'; this.pwCode = code; this.pwName = name || 'Sala ' + code; this.pwMsg = this.roomPw ? 'Senha incorreta.' : ''; }
@@ -4451,7 +4541,8 @@ const Net = {
     }
     if (now - this.pingT > 500) { this.pingT = now; this.sendMsg({ t: 'p', ts: now }); }
     if (this.role === 'host') {
-      if (this.accepted && !this.rb && !this.others().some(p => p.peer === this.accepted)) { this.accepted = null; this.guestKey = ''; } // convidado saiu (fora da partida)
+      if (this.duo) this.sync4();
+      else if (this.accepted && !this.rb && !this.others().some(p => p.peer === this.accepted)) { this.accepted = null; this.guestKey = ''; } // convidado saiu (fora da partida)
       return this.publish(g, now);
     }
     if (!this.joined) {
@@ -4480,6 +4571,7 @@ const Net = {
   },
   // anfitrião: sorteia o lado (na revanche troca) e a semente dos sorteios, avisa o convidado e começa
   hostStart(g, rules) {
+    if (this.duo) return this.hostStart4(g, rules);
     const opp = this.guest(); if (!opp) return;
     this.hostLeft = this.hostLeft === null ? Math.random() < 0.5 : !this.hostLeft;
     const me = this.charPayload(this.myChar), op = opp.presence.ch;
@@ -4487,12 +4579,22 @@ const Net = {
     this.setPresence({ m: mm });
     this.begin(g, mm);
   },
+  // 2x2: lugares 0 e 2 na esquerda, 1 e 3 na direita (os lados são os escolhidos na sala)
+  hostStart4(g, rules) {
+    if (!this.canStart4()) return;
+    const L = this.members4(), side = v => L.filter(x => x.side === v), l = side('left'), r = side('right');
+    const sl = [l[0], r[0], l[1], r[1]].map(x => ({ p: x.id, ch: x.ch, u: typeof x.u === 'string' ? x.u : '' }));
+    const mm = { id: Date.now(), q: 'd', rules, seed: (Math.random() * 2147483647) | 0, sl };
+    this.setPresence({ m: mm });
+    this.begin(g, mm);
+  },
   hostBackToLobby() { this.setPresence({ m: null }); },
   begin(g, mm) {
+    if (Array.isArray(mm.sl)) return this.begin4(g, mm);
     this.curMatchId = mm.id; this.menuOpen = false; this.rb = null;
     const hs = mm.hs === 'right' ? 'right' : 'left';
     this.side = this.role === 'host' ? hs : (hs === 'left' ? 'right' : 'left');
-    this.seed = Number(mm.seed) | 0;
+    this.seed = Number(mm.seed) | 0; this.slot = this.side === 'left' ? 0 : 1;
     const q = mm.q === 'r' ? 'r' : 'a';
     g.startMatch({ mode: 'online', p1: this.charFrom(mm.p1), p2: this.charFrom(mm.p2), rules: Object.assign({}, RANKED_RULES) }); // Ranqueada e Amistoso têm as mesmas regras; só a Ranqueada vale para o ranking
     if (this.side === 'left') g.p2.skin = Shop.clean(mm.p2 && mm.p2.sk); else g.p1.skin = Shop.clean(mm.p1 && mm.p1.sk); // skins do adversário
@@ -4503,10 +4605,21 @@ const Net = {
       r.started = Results.start(r); r.started.catch(() => { m.rep = null; });
     }
   },
+  // 2x2: sem ranking nem histórico por enquanto (nada vai para o banco)
+  begin4(g, mm) {
+    const sl = mm.sl.length === 4 ? mm.sl : null, me = this.sala ? this.sala.me() : '', slot = sl ? sl.findIndex(x => x && x.p === me) : -1;
+    this.curMatchId = mm.id; this.menuOpen = false; this.rb = null;
+    if (slot < 0) return; // não está na partida
+    this.slot = slot; this.side = slot % 2 ? 'right' : 'left'; this.seed = Number(mm.seed) | 0;
+    const ch = i => this.charFrom(sl[i].ch);
+    g.startMatch({ mode: 'online', p1: ch(0), p2: ch(1), mates: [ch(2), ch(3)], rules: Object.assign({}, RANKED_RULES) });
+    g.pl().forEach((p, i) => { if (i !== slot) p.skin = Shop.clean(sl[i].ch && sl[i].ch.sk); });
+    const m = g.match; m.users = sl.map(x => (typeof x.u === 'string' ? x.u : '')); m.q = 'd';
+  },
   // fim da contagem: começa o rollback. Atraso fixo no próprio comando só com ping alto (acima de ~165 ms).
   startRoll(g) {
     const oneWay = this.rtt / 2 / (1000 * P.FIXED_DT);
-    this.rb = new Rollback(g, this.side, this.curMatchId, clamp(Math.round(oneWay) - 10, 0, 8));
+    this.rb = new Rollback(g, this.slot, this.curMatchId, clamp(Math.round(oneWay) - 10, 0, 8), g.pl().length);
   },
 };
 
@@ -4641,7 +4754,7 @@ class Game {
     const sk = this.streaker;
     if (sk) {
       sk.x += sk.dir * 230 * dt;
-      for (const p of [this.p1, this.p2]) {
+      for (const p of this.pl()) {
         const c = Physics.circleCircle(p.x, p.y, p.r, sk.x, GROUND_Y - 40, 26);
         if (c) { p.x += c.nx * c.depth; p.vx = sk.dir * 260; p.x = clamp(p.x, p.r, W - p.r); }
       }
@@ -4651,16 +4764,16 @@ class Game {
     }
   }
   collectPower(pu) {
-    const b = this.ball, p = b.lastTouch === this.p1 || b.lastTouch === this.p2 ? b.lastTouch : (b.x < W / 2 ? this.p1 : this.p2);
-    const opp = p === this.p1 ? this.p2 : this.p1, mySide = p === this.p1 ? 'left' : 'right', oppSide = mySide === 'left' ? 'right' : 'left';
+    const b = this.ball, p = b.lastTouch && this.pl().includes(b.lastTouch) ? b.lastTouch : (b.x < W / 2 ? this.p1 : this.p2);
+    const mySide = p.side, oppSide = mySide === 'left' ? 'right' : 'left', opps = this.team(oppSide); // no 2x2 o que é "do adversário" pega a dupla toda
     const D = POWER.DUR, pw = powerById(pu.id);
     switch (pu.id) {
       case 'speed_up': p.addFx('speed', D, 1.45); break;
       case 'jump_up': p.addFx('jump', D, 1.35); break;
-      case 'freeze_opp': opp.freeze(POWER.FREEZE); break;
+      case 'freeze_opp': for (const o of opps) o.freeze(POWER.FREEZE); break;
       case 'goal_opp_big': this.goalFx[oppSide] = { t: D, mul: 1.4 }; break;
       case 'grow': p.addFx('size', D, 1.4); break;
-      case 'leg_opp': opp.addFx('leg', D); break;
+      case 'leg_opp': for (const o of opps) o.addFx('leg', D); break;
       case 'speed_down': p.addFx('speed', D, 0.55); break;
       case 'jump_down': p.addFx('jump', D, 0.7); break;
       case 'freeze_self': p.freeze(POWER.FREEZE); break;
@@ -4680,7 +4793,7 @@ class Game {
     const y = GROUND_Y - 14;
     this.sfx('explosion', 900); this.shake = Math.max(this.shake, 7);
     for (let i = 0; i < 22; i++) this.particles.push({ t: 'c', x, y, vx: rand(-260, 260), vy: rand(-380, -60), life: rand(0.4, 0.8), c: ['#ff7a00', '#ffd60a', '#555', '#333'][i % 4], rot: 0, vr: rand(-6, 6), w: rand(4, 8), h: rand(4, 8) });
-    for (const p of [this.p1, this.p2]) {
+    for (const p of this.pl()) {
       const dx = p.x - x, d = Math.hypot(dx, p.y - y);
       if (d < 115) { p.vx = Math.sign(dx || 1) * 330; p.vy = -230; p.grounded = false; p.addFx('frozen', 0.7); }
     }
@@ -4692,13 +4805,14 @@ class Game {
   // online: o adversário desistiu ou ficou 15 s sem dar sinal (se quem caiu foi este PC, o outro é quem ficou).
   // O placar fica como estava; quem ficou só vence se estiver na frente, senão a partida acaba sem vencedor.
   woOnline(quit) {
-    const m = this.match, me = Net.side, stay = !quit && navigator.onLine === false ? (me === 'left' ? 'right' : 'left') : me;
+    const m = this.match, me = Net.side, other = v => (v === 'left' ? 'right' : 'left');
+    const gone = quit ? quit - 1 : Net.rb.quiet(), goneSide = gone % 2 ? 'right' : 'left'; // quem saiu ou ficou mudo (lugar 0/2 esquerda, 1/3 direita)
+    const stay = !quit && navigator.onLine === false ? other(me) : other(goneSide);
     const lead = stay === 'left' ? m.scoreL - m.scoreR : m.scoreR - m.scoreL, win = lead > 0 ? stay : null;
     m.wo = true; m.woStay = stay; m.golden = false; m.pendingEnd = false; m.state = 'ended'; m.winner = win; m.endT = 0; m.endShown = true;
     this.stopReplay(); Net.menuOpen = false; Net.skipReq = false;
-    if (!win) { this.p1.setMood('sad', 999); this.p2.setMood('sad', 999); AudioManager.play('whistle_end'); return; }
-    const wp = win === 'left' ? this.p1 : this.p2, lp = wp === this.p1 ? this.p2 : this.p1;
-    wp.setMood('happy', 999); lp.setMood('sad', 999);
+    if (!win) { for (const p of this.pl()) p.setMood('sad', 999); AudioManager.play('whistle_end'); return; }
+    for (const p of this.pl()) p.setMood(p.side === win ? 'happy' : 'sad', 999);
     this.endFx();
   }
   goSelect(mode) {
@@ -4741,7 +4855,7 @@ class Game {
   startDemo() {
     const all = shuffle(CharacterRegistry.all());
     this.p1 = new Player(all[0], 'left', null); this.p2 = new Player(all[1] || all[0], 'right', null);
-    this.ai1 = new AI(this.p1, 0.6); this.ai2 = new AI(this.p2, 0.6);
+    this.ai1 = new AI(this.p1, 0.6); this.ai2 = new AI(this.p2, 0.6); this.mates = []; this.aiM = [];
     this.match = { mode: 'demo', rules: { type: 'tempo', powers: true }, state: 'playing', time: 0, scoreL: 0, scoreR: 0, golden: false };
     this.ball.reset(); this.acc = 0; this.clearPowers();
   }
@@ -4750,16 +4864,19 @@ class Game {
     const two = cfg.mode === '2p', online = cfg.mode === 'online';
     // online: os comandos dos dois chegam pelo Rollback, nenhum boneco lê o teclado direto
     SimRng.s = online ? Net.seed : (Math.random() * 2147483647) | 0;
-    this.p1 = new Player(cfg.p1, 'left', two ? CONTROLS.p1 : online ? null : CONTROLS.solo);
-    this.p2 = new Player(cfg.p2, 'right', two ? CONTROLS.p2 : null);
+    const duo = Array.isArray(cfg.mates) && cfg.mates.length === 2; // 2x2: cada lado ganha um parceiro mais perto do gol
+    this.p1 = new Player(cfg.p1, 'left', two ? CONTROLS.p1 : online ? null : CONTROLS.solo, duo ? 0.33 : 0);
+    this.p2 = new Player(cfg.p2, 'right', two ? CONTROLS.p2 : null, duo ? 0.67 : 0);
+    this.mates = duo ? [new Player(cfg.mates[0], 'left', null, 0.15), new Player(cfg.mates[1], 'right', null, 0.85)] : [];
+    this.aiM = online ? [] : this.mates.map(q => new AI(q, cfg.skill ?? 0.55)); // fora do online os parceiros são CPU
     if (cfg.buff > 1) this.p2.stats = Object.assign({}, this.p2.stats, { speed: this.p2.stats.speed * cfg.buff, jump: this.p2.stats.jump * cfg.buff });
     this.ai1 = null; this.ai2 = two || online ? null : (cfg.legend ? new LegendAI(this.p2) : new AI(this.p2, cfg.skill ?? 0.55));
-    (online && Net.side === 'right' ? this.p2 : this.p1).skin = Shop.eq; SkinFx.clear(); // minhas skins da loja (no online, as do adversário chegam em Net.begin)
+    (online ? this.pl()[Net.slot] || this.p1 : this.p1).skin = Shop.eq; SkinFx.clear(); // minhas skins da loja (no online, as do adversário chegam em Net.begin)
     const rules = cfg.rules || this.rulesFromOptions();
     this.applyRules(rules);
     this.match = { mode: cfg.mode, rules, state: 'ready', time: rules.duration * 60, scoreL: 0, scoreR: 0, golden: false,
       goalT: 0, goalAnim: 0, pendingEnd: false, banner: null, endT: 0, winner: null, lastScorer: null, wo: false,
-      lastConceded: null, goalFrame: -1, endFrame: -1, countT: 3, replayDone: false, replayT: 0, skipL: false, skipR: false };
+      lastConceded: null, goalFrame: -1, endFrame: -1, countT: 3, replayDone: false, replayT: 0, skipM: 0 };
     this.ball.reset(); this.particles = []; this.acc = 0; this.excite = 0; this.toast = null; this.clearPowers(); this.squeezeT = 0;
     this.stopReplay(); this.rec = []; Narrator.stop();
     AudioManager.playMusic('music_game');
@@ -4770,7 +4887,7 @@ class Game {
     Narrator.kickoff(this.p1.char, this.p2.char);
   }
   kickoff() {
-    this.p1.reset(); this.p2.reset(); this.ball.reset(); this.clearPowers(true); this.rec = [];
+    for (const p of this.pl()) p.reset(); this.ball.reset(); this.clearPowers(true); this.rec = [];
     // depois de um gol a bola sai um pouquinho para o lado de quem levou o gol
     if (this.match.lastConceded) this.ball.vx = (this.match.lastConceded === 'left' ? -1 : 1) * srand(45, 65);
     this.match.state = 'playing'; this.acc = 0;
@@ -4780,10 +4897,10 @@ class Game {
   onGoal(side) {
     const m = this.match;
     if (side === 'left') m.scoreL++; else m.scoreR++;
-    const scorer = side === 'left' ? this.p1 : this.p2, other = scorer === this.p1 ? this.p2 : this.p1;
+    const scorer = this.scorerOf(side), other = side === 'left' ? this.p2 : this.p1;
     m.state = 'goal'; m.goalT = m.mode === 'demo' ? 1.2 : CONFIG.MATCH.GOAL_PAUSE; m.goalAnim = 0; m.lastScorer = scorer;
     m.lastConceded = side === 'left' ? 'right' : 'left'; // lado de quem levou o gol
-    scorer.setMood('happy', 2.4); other.setMood('sad', 2.4);
+    for (const p of this.pl()) p.setMood(p.side === side ? 'happy' : 'sad', 2.4);
     if (m.mode !== 'demo') {
       const r = m.rules;
       if (m.golden || r.type === 'ouro' || (r.type === 'gols' && Math.max(m.scoreL, m.scoreR) >= r.target)) m.pendingEnd = true;
@@ -4792,8 +4909,10 @@ class Game {
     if (m.mode === 'online') m.goalFrame = Net.rb.cur; // a festa vem quando o gol for confirmado (Rollback.confirmFx)
     else { m.goalAnim = 0; this.celebrateGoal(side); }
   }
+  // autor do gol: quem tocou por último, se for do time que marcou; senão o titular do time
+  scorerOf(side, festa) { const t = this.ball.lastTouch, m = this.match; if (festa && m && m.lastScorer && m.lastScorer.side === side) return m.lastScorer; return t && t.side === side ? t : side === 'left' ? this.p1 : this.p2; }
   celebrateGoal(side) {
-    const m = this.match, scorer = side === 'left' ? this.p1 : this.p2, other = scorer === this.p1 ? this.p2 : this.p1;
+    const m = this.match, scorer = this.scorerOf(side, true), other = side === 'left' ? this.p2 : this.p1;
     const gl = side === 'left' ? this.goals[1] : this.goals[0]; gl.netShake = 1;
     if (m.mode === 'demo') return;
     AudioManager.playGoal(scorer.char); this.excite = 1; this.shake = 10;
@@ -4807,7 +4926,7 @@ class Game {
     m.state = 'ended'; m.endT = 0; m.winner = winner || (m.scoreL > m.scoreR ? 'left' : 'right');
     const humanWon = m.winner === 'left';
     const wp = m.winner === 'left' ? this.p1 : this.p2, lp = wp === this.p1 ? this.p2 : this.p1;
-    wp.setMood('happy', 999); lp.setMood('sad', 999);
+    for (const p of this.pl()) p.setMood(p.side === m.winner ? 'happy' : 'sad', 999);
     if (wp.skin && wp.skin.provoca === 'danca') wp.dance = true;
     if (m.mode === 'online') m.endFrame = Net.rb.cur; else this.endFx();
     if (m.mode === 'champ') { const c = this.champ; c.results[c.round] = { won: humanWon, a: m.scoreL, b: m.scoreR }; if (humanWon) c.round++; else c.over = true; } // é preciso vencer as 6 seguidas
@@ -4820,6 +4939,9 @@ class Game {
     setTimeout(() => AudioManager.play(snd), 900);
     if (m.mode !== 'demo') setTimeout(() => { if (this.match === m && this.screen === 'match') Narrator.end(wp.char, Math.max(m.scoreL, m.scoreR), Math.min(m.scoreL, m.scoreR), m.wo); }, m.wo ? 0 : 1400);
   }
+  // todos os craques em campo: os dois titulares e, no 2x2, os parceiros (mates[0] na esquerda, mates[1] na direita)
+  pl() { return this.mates && this.mates.length ? [this.p1, this.p2, ...this.mates] : [this.p1, this.p2]; }
+  team(side) { return this.pl().filter(p => p.side === side); }
   // lado do jogador deste PC (no online o lado é sorteado)
   mySide() { return this.match && this.match.mode === 'online' ? Net.side : 'left'; }
   sfx(name, impact = 400) {
@@ -4844,7 +4966,7 @@ class Game {
     }
     this.particles = this.particles.filter(p => p.life > 0);
     this.shake *= Math.exp(-9 * dt); if (this.shake < 0.1) this.shake = 0;
-    for (const pl of [this.p1, this.p2]) { const e = pl && pl.fx.frozen; if (e) { e.shakeA = (e.shakeA || 0) * Math.exp(-14 * dt); e.flash = (e.flash || 0) * Math.exp(-4 * dt); } }
+    for (const pl of this.p1 ? this.pl() : []) { const e = pl && pl.fx.frozen; if (e) { e.shakeA = (e.shakeA || 0) * Math.exp(-14 * dt); e.flash = (e.flash || 0) * Math.exp(-4 * dt); } }
     if (this.toast) { this.toast.t -= dt; if (this.toast.t <= 0) this.toast = null; }
     this.excite *= Math.exp(-0.45 * dt);
     for (const gl of this.goals) gl.netShake *= Math.exp(-3 * dt);
@@ -4865,9 +4987,10 @@ class Game {
   saveSim() {
     const cp = (o, ks) => { const r = {}; for (const k of ks) r[k] = o[k] === undefined ? null : o[k]; return r; };
     const fx = p => { const o = {}; for (const k in p.fx) { const e = Object.assign({}, p.fx[k]); delete e.shakeA; delete e.flash; o[k] = e; } return o; };
-    const ref = p => (p === this.p1 ? 1 : p === this.p2 ? 2 : 0), m = this.match;
+    const ref = p => this.pl().indexOf(p) + 1, m = this.match; // 1 e 2: titulares; 3 e 4: parceiros do 2x2
     return {
       a: Object.assign(cp(this.p1, SIM_PF), { fx: fx(this.p1) }), b: Object.assign(cp(this.p2, SIM_PF), { fx: fx(this.p2) }),
+      e: this.mates.map(q => Object.assign(cp(q, SIM_PF), { fx: fx(q) })),
       c: cp(this.ball, SIM_BF), lt: ref(this.ball.lastTouch),
       m: Object.assign(cp(m, SIM_MF), { banner: m.banner ? Object.assign({}, m.banner) : null }), ls: ref(m.lastScorer),
       pu: (this.powerups || []).map(o => Object.assign({}, o)), pt: this.powerT, bo: (this.bombs || []).map(o => Object.assign({}, o)),
@@ -4876,8 +4999,9 @@ class Game {
     };
   }
   loadSim(s) {
-    const ref = i => (i === 1 ? this.p1 : i === 2 ? this.p2 : null);
-    for (const [p, d] of [[this.p1, s.a], [this.p2, s.b]]) {
+    const ref = i => this.pl()[i - 1] || null;
+    for (const [p, d] of [[this.p1, s.a], [this.p2, s.b], ...this.mates.map((q, i) => [q, (s.e || [])[i]])]) {
+      if (!d) continue;
       const old = p.fx; for (const k of SIM_PF) p[k] = d[k]; p.fx = {};
       for (const k of FX_KEYS) if (d.fx[k]) { p.fx[k] = Object.assign({}, d.fx[k]); if (old[k]) { p.fx[k].shakeA = old[k].shakeA; p.fx[k].flash = old[k].flash; } }
     }
@@ -4895,20 +5019,22 @@ class Game {
     // online: o replay roda nos dois ao mesmo tempo e só acaba quando os dois confirmam (ou depois de 30 s, que dão tempo de baixar o lance)
     if (m.state === 'replay') {
       if (!inp) return; // fora do online o replay é só imagem (updateReplay); a partida fica parada
-      if (inp[0].skip) m.skipL = true; if (inp[1].skip) m.skipR = true;
+      inp.forEach((x, i) => { if (x.skip) m.skipM |= 1 << i; }); // skipM: um bit por jogador que já confirmou
       m.replayT -= dt;
-      if (m.replayT <= 0 || (m.skipL && m.skipR)) { m.replayDone = false; if (m.pendingEnd) this.endMatch(); else this.kickoff(); }
+      if (m.replayT <= 0 || m.skipM === (1 << inp.length) - 1) { m.replayDone = false; if (m.pendingEnd) this.endMatch(); else this.kickoff(); }
       return;
     }
     const i1 = live ? (inp ? inp[0] : this.ai1 ? this.ai1.update(dt, this) : readControls(p1.controls)) : NO_INPUT;
     const i2 = live ? (inp ? inp[1] : this.ai2 ? this.ai2.update(dt, this) : readControls(p2.controls)) : NO_INPUT;
     p1.update(dt, i1, this); p2.update(dt, i2, this);
-    resolvePlayers(p1, p2);
+    this.mates.forEach((q, k) => q.update(dt, live ? (inp ? inp[2 + k] || NO_INPUT : this.aiM[k] ? this.aiM[k].update(dt, this) : NO_INPUT) : NO_INPUT, this));
+    const all = this.pl();
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) resolvePlayers(all[i], all[j]);
     this.ball.update(dt, this);
-    collideBallPlayer(this.ball, p1, this); collideBallPlayer(this.ball, p2, this);
+    for (const p of all) collideBallPlayer(this.ball, p, this);
     // bola espremida entre os dois jogadores por um tempo: "espirra" para cima (evita travar)
     const b = this.ball, near = p => Math.hypot(b.x - p.x, b.y - p.y) < p.r + b.r + 7;
-    this.squeezeT = near(p1) && near(p2) ? (this.squeezeT || 0) + dt : 0;
+    this.squeezeT = all.some(p => p.side === 'left' && near(p)) && all.some(p => p.side === 'right' && near(p)) ? (this.squeezeT || 0) + dt : 0;
     if (this.squeezeT > 0.3) { this.squeezeT = 0; b.vy = -srand(280, 340); b.vx = srand(-80, 80); this.sfx('headbutt', 300); }
     this.updatePowers(dt, live);
     if (live) {
@@ -4972,7 +5098,7 @@ class Game {
   recordFrame(dt) {
     const cp = p => { const c = Object.create(Player.prototype); Object.assign(c, p); c.fx = {}; for (const k in p.fx) c.fx[k] = Object.assign({}, p.fx[k]); return c; };
     const b = Object.create(Ball.prototype); Object.assign(b, this.ball); b.trail = this.ball.trail.map(o => Object.assign({}, o));
-    this.rec.push({ dt, p1: cp(this.p1), p2: cp(this.p2), ball: b, powerups: (this.powerups || []).map(o => Object.assign({}, o)),
+    this.rec.push({ dt, p1: cp(this.p1), p2: cp(this.p2), mates: this.mates.map(cp), ball: b, powerups: (this.powerups || []).map(o => Object.assign({}, o)),
       bombs: (this.bombs || []).map(o => Object.assign({}, o)), streaker: this.streaker ? Object.assign({}, this.streaker) : null,
       particles: this.particles.map(o => Object.assign({}, o)), shake: this.shake, excite: this.excite, time: this.time,
       ballFx: this.ballFx ? Object.assign({}, this.ballFx) : null, nets: this.goals.map(gl => gl.netShake), hs: this.goals.map(gl => gl.height) });
@@ -4981,7 +5107,7 @@ class Game {
   }
   startReplay() {
     const m = this.match;
-    if (m.mode === 'online') { m.state = 'replay'; m.replayDone = true; m.replayT = 30; m.skipL = m.skipR = false; return; } // a imagem vem de buildReplay
+    if (m.mode === 'online') { m.state = 'replay'; m.replayDone = true; m.replayT = 30; m.skipM = 0; return; } // a imagem vem de buildReplay
     this.buildReplay(); m.state = 'replay'; m.replayDone = true; m.okL = m.okR = false; UI.reset();
   }
   // monta o lance a partir do que este PC gravou
@@ -5016,7 +5142,7 @@ class Game {
     return fs[i];
   }
   renderReplay(ctx) {
-    const f = this.replayFrame(), keys = ['p1', 'p2', 'ball', 'powerups', 'bombs', 'streaker', 'particles', 'shake', 'excite', 'time', 'ballFx'], save = {};
+    const f = this.replayFrame(), keys = ['p1', 'p2', 'mates', 'ball', 'powerups', 'bombs', 'streaker', 'particles', 'shake', 'excite', 'time', 'ballFx'], save = {};
     for (const k of keys) { save[k] = this[k]; this[k] = f[k]; }
     const nets = this.goals.map(gl => gl.netShake), hs = this.goals.map(gl => gl.height);
     this.goals.forEach((gl, i) => { gl.netShake = f.nets[i] || 0; gl.setHeight(f.hs[i]); });
@@ -5084,7 +5210,9 @@ class Game {
     if (this.p1) {
       if (this.screen === 'match') { SkinFx.tick(); SkinFx.draw(ctx, SkinFx.list, true); } // pegadas no chão
       drawShadow(ctx, this.ball.x, GROUND_Y - this.ball.y - this.ball.r, this.ball.r);
-      drawPlayer(ctx, this.p1, this.ball, this.time); drawPlayer(ctx, this.p2, this.ball, this.time);
+      for (const p of this.pl()) drawPlayer(ctx, p, this.ball, this.time);
+      const me = this.mates && this.mates.length && this.screen === 'match' && this.match && this.match.mode === 'online' ? this.pl()[Net.slot] : null;
+      if (me) text(ctx, '▼', me.x, me.y - me.r - 34, 18, '#ffd60a', 'center', { lw: 4 }); // 2x2: qual é o meu
     }
     const mine = this.screen === 'match' && this.match && this.match.mode !== 'demo';
     const bt = this.ball.lastTouch; // a bola veste a skin de quem tocou por último
