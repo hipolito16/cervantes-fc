@@ -48,6 +48,9 @@ Textos de Novidades:
 ## Campeonato
 6 partidas. A dificuldade inicial é escolhida antes da 1ª (`champCpu`): Fácil termina no Médio, Médio no Difícil, Difícil tem a final contra a Lendária. Na Lendária, todas as rodadas são lendárias e o adversário ganha velocidade e pulo: 100%, 102,5%, 105%, 107,5%, 110% e 120% (`CHAMP_LEGEND_BUFF`). Perdeu ou desistiu, o campeonato acaba: é preciso vencer as 6 seguidas (desde a v3.22).
 
+## Regras da partida
+Desde a v3.27 não há tela de regras: toda partida (CPU, 2 jogadores e online) vai até 7 gols, com poderes e sem bola maluca (`RANKED_RULES`). Contra a CPU só se escolhe a dificuldade. A única exceção é o campeonato.
+
 ## Campo
 Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 
@@ -68,7 +71,7 @@ Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 - O nome e a foto aparecem na lista de salas, na sala, no placar e no fim da partida.
 - Filas:
   - **Ranqueada:** primeiro a 7 gols, campo clássico, gol normal, poderes ligados, sem bola maluca, com replay (desde a v3.26).
-  - **Amistoso:** regras livres. As duas entram no histórico.
+  - **Amistoso:** mesmas regras da Ranqueada, mas não vale para o ranking. As duas entram no histórico.
 - Resultado: cada navegador envia o placar, e só grava se os dois baterem, sem o jogador ver nada. No W.O. vale o placar de quem ficou, se essa pessoa estiver na frente; empate ou quem saiu na frente não conta.
 - Esc: só "Desistir", sem 3x0. No online, desistir perdendo dá a vitória ao outro.
 - Números do perfil, separados em abas Ranqueada e Amistoso:

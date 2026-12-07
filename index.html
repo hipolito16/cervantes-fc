@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.26';
+const VERSION = '3.27';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.27', data: '07/12', titulo: 'Regras iguais para todos', itens: ['Toda partida agora vai até 7 gols, com poderes e sem bola maluca', 'Não existe mais tela para mudar as regras; contra a CPU você só escolhe a dificuldade', 'O campeonato continua do mesmo jeito', 'No online, Ranqueada e Amistoso têm as mesmas regras: só a Ranqueada vale para o ranking'] },
   { v: '3.26', data: '07/12', titulo: 'Replay em todo gol', itens: ['Todo gol agora tem replay, em todos os modos, inclusive na Ranqueada', 'O lance fica repetindo até você andar, pular ou chutar', 'No modo 2 jogadores, cada um precisa apertar um comando seu para continuar', 'No online, o jogo volta quando os dois apertarem um comando ou depois de 30 segundos, o que dá tempo de baixar o lance', 'No celular, os botões aparecem durante o replay'] },
   { v: '3.25', data: '07/12', titulo: 'Analógico no celular', itens: ['No celular, encoste o polegar em qualquer ponto do lado esquerdo e arraste para os lados para andar', 'PULO e CHUTE ficaram maiores no canto direito, e um toque perto deles já vale'] },
   { v: '3.24', data: '06/12', titulo: 'Celular mais firme', itens: ['Os botões ficaram nos cantos de baixo, sem tapar os jogadores', 'Os botões não ficam mais presos depois de soltar o dedo', 'Segurar o dedo na tela não seleciona mais nada nem abre o menu de copiar'] },
@@ -3304,7 +3305,7 @@ const Menu = {
     text(ctx, pn(1) || g.p2.char.time, W / 2 + 180, 322, 14, pn(1) ? '#7dff9a' : '#cdd6ff', 'center', { lw: 3, maxWidth: 240 });
     const r = m.rules;
     text(ctx, ruleText(r), W / 2, 364, 22, '#ffd60a', 'center', { lw: 5, maxWidth: 620 });
-    const extra = `Poderes: ${r.powers ? 'sim' : 'não'}` + (r.crazy ? ' · Bola maluca' : '') + (r.type === 'tempo' ? ' · Empate? Gol de ouro decide.' : '');
+    const extra = r.type === 'tempo' ? 'Empate? Gol de ouro decide.' : '';
     text(ctx, extra, W / 2, 390, 14, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 620 });
     ctx.save(); ctx.globalAlpha = 0.55 + 0.45 * Math.sin(g.time * 5);
     text(ctx, online ? `Começa em ${Math.max(1, Math.ceil(m.countT))}...` : TouchPad.on ? 'Toque na tela para começar' : 'Aperte ESPAÇO para começar', W / 2, 428, 28, '#fff', 'center', { lw: 6 });
@@ -3397,19 +3398,10 @@ const Menu = {
     const g = this.g, o = g.options, pend = g.pending;
     this.bg(ctx, 0.55);
     UI.begin();
-    this.title(ctx, 'REGRAS DA PARTIDA', 52, 38);
+    this.title(ctx, 'DIFICULDADE', 52, 38);
     const x = W / 2 - 240, w = 480, h = 40, gap = 46; let y = 90, d;
-    d = UI.option(ctx, 'Tipo de partida', MATCH_TYPES[o.matchType].nome, x, y, w, h); if (d) { o.matchType = (o.matchType + d + 3) % 3; g.saveOptions(); } y += gap;
-    if (MATCH_TYPES[o.matchType].id === 'tempo') {
-      d = UI.option(ctx, 'Duração', o.duration + ' min', x, y, w, h); if (d) { o.duration = ((o.duration - 1 + d + 3) % 3) + 1; g.saveOptions(); } y += gap;
-    } else if (MATCH_TYPES[o.matchType].id === 'gols') {
-      const i = Math.max(0, GOAL_TARGETS.indexOf(o.target));
-      d = UI.option(ctx, 'Gols para vencer', String(o.target), x, y, w, h); if (d) { o.target = GOAL_TARGETS[(i + d + GOAL_TARGETS.length) % GOAL_TARGETS.length]; g.saveOptions(); } y += gap;
-    }
-    d = UI.option(ctx, 'Bola maluca (partida toda)', o.crazy ? 'Sim' : 'Não', x, y, w, h); if (d) { o.crazy = !o.crazy; g.saveOptions(); } y += gap;
-    d = UI.option(ctx, 'Poderes', o.powers ? 'Ligados' : 'Desligados', x, y, w, h); if (d) { o.powers = !o.powers; g.saveOptions(); } y += gap;
+    // regras fixas desde a v3.27: até 7 gols, com poderes, sem bola maluca (só o campeonato é diferente)
     if (pend.mode === 'cpu') { d = UI.option(ctx, 'Dificuldade da CPU', DIFFS[o.difficulty].nome, x, y, w, h); if (d) { o.difficulty = g.nextDiff(d); g.saveOptions(); } y += gap; }
-    g.applyRules(g.rulesFromOptions()); // o campo ao fundo já mostra o gol e os obstáculos escolhidos
     text(ctx, ruleText(g.rulesFromOptions()), W / 2, y + 12, 18, '#ffd60a', 'center', { lw: 4 });
     y += 36;
     if (UI.button(ctx, pend.mode === 'online' ? 'Criar sala' : 'Começar', x, y, 230, 46, { color: '#2a9d8f' })) {
@@ -3514,12 +3506,11 @@ const Menu = {
     const pw = TextField.field('rp', cx - 200, 212, 400, 48, { max: 20, value: d.p || '', placeholder: 'sem senha', label: 'Senha da sala' });
     note('Quem tem o link de convite entra sem digitar a senha.', 276);
     if (UI.option(ctx, 'Tipo', queueName(Net.queue), cx - 200, 292, 400, 40)) Net.queue = rk ? 'a' : 'r';
-    note(rk ? 'Até 7 gols, campo clássico, com poderes. Vale para o ranking.' : 'Você escolhe as regras. Não vale para o ranking.', 350, '#ffd60a');
+    note(rk ? 'Até 7 gols, com poderes. Vale para o ranking.' : 'Até 7 gols, com poderes. Não vale para o ranking.', 350, '#ffd60a');
     const go = TextField.submitted('rn') || TextField.submitted('rp');
-    if (UI.button(ctx, rk ? 'Criar sala' : 'Escolher regras', cx - 240, 376, 230, 46, { color: '#2a9d8f' }) || go) {
+    if (UI.button(ctx, 'Criar sala', cx - 240, 376, 230, 46, { color: '#2a9d8f' }) || go) {
       Net.draft = { n: cleanName(n.value) || cleanName('Sala de ' + (Account.profile ? Account.profile.n : '')), p: cleanName(pw.value) };
-      if (rk) { Net.view = 'list'; Net.createRoom(Net.draft.n, Net.draft.p, RANKED_RULES); return; }
-      g.pending = { mode: 'online' }; return g.go('setup');
+      Net.view = 'list'; Net.createRoom(Net.draft.n, Net.draft.p, RANKED_RULES); return;
     }
     if (UI.button(ctx, 'Voltar', cx + 10, 376, 230, 46) || Input.consume('Escape')) { Net.view = 'list'; Net.draft = null; }
   },
@@ -4320,7 +4311,7 @@ const Net = {
   async createRoom(name, pw, rules) {
     if (this.busy) return;
     this.busy = 'Criando a sala...'; this.status = '';
-    this.roomName = name; this.roomPw = pw; this.rules = this.queue === 'r' ? RANKED_RULES : rules;
+    this.roomName = name; this.roomPw = pw; this.rules = RANKED_RULES;
     try {
       for (let i = 0; i < 6; i++) {
         const code = String(1000 + Math.floor(Math.random() * 9000));
@@ -4503,7 +4494,7 @@ const Net = {
     this.side = this.role === 'host' ? hs : (hs === 'left' ? 'right' : 'left');
     this.seed = Number(mm.seed) | 0;
     const q = mm.q === 'r' ? 'r' : 'a';
-    g.startMatch({ mode: 'online', p1: this.charFrom(mm.p1), p2: this.charFrom(mm.p2), rules: q === 'r' ? RANKED_RULES : this.safeRules(mm.rules) });
+    g.startMatch({ mode: 'online', p1: this.charFrom(mm.p1), p2: this.charFrom(mm.p2), rules: Object.assign({}, RANKED_RULES) }); // Ranqueada e Amistoso têm as mesmas regras; só a Ranqueada vale para o ranking
     if (this.side === 'left') g.p2.skin = Shop.clean(mm.p2 && mm.p2.sk); else g.p1.skin = Shop.clean(mm.p1 && mm.p1.sk); // skins do adversário
     const opp = this.opponent(), ou = opp && opp.presence && typeof opp.presence.u === 'string' ? opp.presence.u : '';
     const m = g.match; m.users = this.side === 'left' ? [FB.uid, ou] : [ou, FB.uid]; m.q = q;
@@ -4516,12 +4507,6 @@ const Net = {
   startRoll(g) {
     const oneWay = this.rtt / 2 / (1000 * P.FIXED_DT);
     this.rb = new Rollback(g, this.side, this.curMatchId, clamp(Math.round(oneWay) - 10, 0, 8));
-  },
-  safeRules(r) {
-    r = r && typeof r === 'object' ? r : {};
-    return { type: ['tempo', 'gols', 'ouro'].includes(r.type) ? r.type : 'tempo', duration: clamp(Number(r.duration) || 1, 1, 3),
-      target: clamp(Number(r.target) || 7, 1, 20), goalSize: clamp(Number(r.goalSize) || 0, 0, GOAL_SIZES.length - 1) | 0,
-      pitch: clamp(Number(r.pitch) || 0, 0, PITCHES.length - 1) | 0, powers: r.powers !== false, crazy: !!r.crazy, replay: true };
   },
 };
 
@@ -4597,8 +4582,7 @@ class Game {
     }
   }
   rulesFromOptions() {
-    const o = this.options;
-    return { type: MATCH_TYPES[o.matchType].id, duration: o.duration, target: o.target, goalSize: 0, pitch: o.pitch, powers: !!o.powers, crazy: !!o.crazy, replay: true };
+    return Object.assign({}, RANKED_RULES); // até 7 gols, com poderes, sem bola maluca (desde a v3.27)
   }
   // monta traves e obstáculos conforme as regras (null = campo clássico, gol normal)
   applyRules(r) {
@@ -4730,8 +4714,7 @@ class Game {
     s.lastPick = s.phase === 0 ? ch : s.lastPick;
     if (s.mode === '2p') {
       if (s.phase === 0) { s.picks = [ch]; s.phase = 1; s.idx = (all.indexOf(ch) + 1) % all.length; return; }
-      this.pending = { mode: '2p', p1: s.picks[0], p2: ch };
-      return this.go('setup');
+      return this.startMatch({ mode: '2p', p1: s.picks[0], p2: ch }); // sem tela de regras: são sempre as mesmas
     }
     const others = all.filter(c => c.id !== ch.id);
     if (s.mode === 'cpu') {
