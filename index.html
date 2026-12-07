@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.25';
+const VERSION = '3.26';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.26', data: '07/12', titulo: 'Replay em todo gol', itens: ['Todo gol agora tem replay, em todos os modos, inclusive na Ranqueada', 'O lance fica repetindo até você andar, pular ou chutar', 'No modo 2 jogadores, cada um precisa apertar um comando seu para continuar', 'No online, o jogo volta quando os dois apertarem um comando ou depois de 30 segundos, o que dá tempo de baixar o lance', 'No celular, os botões aparecem durante o replay'] },
   { v: '3.25', data: '07/12', titulo: 'Analógico no celular', itens: ['No celular, encoste o polegar em qualquer ponto do lado esquerdo e arraste para os lados para andar', 'PULO e CHUTE ficaram maiores no canto direito, e um toque perto deles já vale'] },
   { v: '3.24', data: '06/12', titulo: 'Celular mais firme', itens: ['Os botões ficaram nos cantos de baixo, sem tapar os jogadores', 'Os botões não ficam mais presos depois de soltar o dedo', 'Segurar o dedo na tela não seleciona mais nada nem abre o menu de copiar'] },
   { v: '3.23', data: '06/12', titulo: 'Jogar no celular', itens: ['Botões na tela para andar, pular, chutar e pausar', 'No celular, jogue com o aparelho deitado; 2 Jogadores fica só no computador'] },
@@ -741,7 +742,7 @@ const TouchPad = {
   // desenha os botões (só na partida, em aparelho de toque)
   draw(ctx, g) {
     const m = g.match, st = m && m.state;
-    this.shown = this.on && g.screen === 'match' && m.mode !== 'demo' && (st === 'playing' || st === 'goal' || st === 'ready') && !(m.mode === 'online' && Net.menuOpen);
+    this.shown = this.on && g.screen === 'match' && m.mode !== 'demo' && (st === 'playing' || st === 'goal' || st === 'ready' || st === 'replay') && !(m.mode === 'online' && Net.menuOpen);
     if (!this.shown) { if (this.held.size || this.stick.id !== null) this.releaseAll(); return; }
     // analógico: parado, fica um fantasma no canto mostrando onde encostar
     const S = this.stick, on = S.id !== null, bx = on ? S.bx : 100, by = on ? S.by : 466, R = this.STICK_R;
@@ -3319,16 +3320,34 @@ const Menu = {
     text(ctx, who, W / 2, H - 17, 16, '#ffd60a', 'center', { lw: 4, maxWidth: 620 });
     if (r.t > r.goalAt - 1.5) text(ctx, 'câmera lenta', W - 20, 17, 14, '#cdd6ff', 'right', { lw: 3, font: FONT_UI, weight: 700 });
     if (recording) { text(ctx, 'Cervantes F.C.', W - 20, H - 17, 14, '#fff', 'right', { lw: 3 }); return; }
-    if (g.toast && g.toast.t > 0) text(ctx, g.toast.text, W / 2, 140, 24, g.toast.color, 'center', { lw: 6, maxWidth: 640 });
-    UI.begin(); // "Pular" vem primeiro: é o botão com foco (Enter pula)
-    if (m.mode === 'online') { // só volta ao jogo quando os dois pularem ou o lance acabar nos dois
-      if (Net.skipReq) text(ctx, 'Esperando o adversário terminar de ver o lance...', W / 2 + 135, 96, 14, '#fff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 300 });
-      else if (UI.button(ctx, 'Pular (Espaço)', W / 2 + 20, 76, 230, 40) || (r.real > 0.3 && Input.consume('Space')) || Input.consume('Escape')) Net.skipReq = true;
-      if (UI.button(ctx, 'Baixar lance', W / 2 - 250, 76, 230, 40, { color: '#2a9d8f' })) g.startClip();
+    if (g.toast && g.toast.t > 0) text(ctx, g.toast.text, W / 2, 200, 24, g.toast.color, 'center', { lw: 6, maxWidth: 640 });
+    // o lance repete até cada jogador apertar um comando do jogo (andar, pular ou chutar); clique e outras teclas não passam.
+    // Lido antes do UI.begin, que gasta as setas e o W/A/S/D na navegação dos botões.
+    const keys = c => [...c.left, ...c.right, ...c.jump, ...c.kick], ok = r.real > 0.3;
+    const hint = (t, x, y, col) => text(ctx, t, x, y, 16, col || '#fff', 'center', { lw: 4, font: FONT_UI, weight: 700, maxWidth: 440 });
+    if (m.mode === '2p') {
+      if (ok && Input.consumeAny(keys(CONTROLS.p1))) m.okL = true;
+      if (ok && Input.consumeAny(keys(CONTROLS.p2))) m.okR = true;
+      if (m.okL && m.okR) return g.endReplay();
+    }
+    const go = m.mode !== '2p' && ok && Input.consumeAny(keys(CONTROLS.solo));
+    UI.begin(); UI.enter = false;
+    if (UI.button(ctx, 'Baixar lance', W / 2 - 115, 76, 230, 40, { color: '#2a9d8f' })) return g.startClip();
+    if (m.mode === '2p') {
+      hint(m.okL ? 'Jogador 1 pronto ✓' : 'Jogador 1: W, A, D ou Espaço', W / 4, 136, m.okL ? '#7dff9a' : '#fff');
+      hint(m.okR ? 'Jogador 2 pronto ✓' : 'Jogador 2: setas ou P', W * 3 / 4, 136, m.okR ? '#7dff9a' : '#fff');
       return;
     }
-    if (UI.button(ctx, 'Pular (Espaço)', W / 2 + 20, 76, 230, 40) || (r.real > 0.3 && Input.consume('Space')) || Input.consume('Escape')) return g.endReplay();
-    if (UI.button(ctx, 'Baixar lance', W / 2 - 250, 76, 230, 40, { color: '#2a9d8f' })) return g.startClip();
+    const msg = TouchPad.shown ? 'Toque em PULO, CHUTE ou ande para continuar' : 'Ande, pule ou chute para continuar';
+    if (m.mode === 'online') { // o lance repete até os dois confirmarem (ou o tempo acabar)
+      const oppOk = Net.side === 'left' ? m.skipR : m.skipL, left = Math.max(0, Math.ceil(m.replayT));
+      if (go && !Net.skipReq) Net.skipReq = true;
+      hint(Net.skipReq ? 'Esperando o adversário confirmar...' : msg, W / 2, 136);
+      text(ctx, (oppOk && !Net.skipReq ? 'O adversário já confirmou · ' : '') + `volta sozinho em ${left} s`, W / 2, 160, 13, oppOk && !Net.skipReq ? '#7dff9a' : '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 640 });
+      return;
+    }
+    hint(msg, W / 2, 136);
+    if (go) return g.endReplay();
   },
 
   overlayPause(ctx) {
@@ -3388,7 +3407,6 @@ const Menu = {
     d = UI.option(ctx, 'Bola maluca (partida toda)', o.crazy ? 'Sim' : 'Não', x, y, w, h); if (d) { o.crazy = !o.crazy; g.saveOptions(); } y += gap;
     d = UI.option(ctx, 'Poderes', o.powers ? 'Ligados' : 'Desligados', x, y, w, h); if (d) { o.powers = !o.powers; g.saveOptions(); } y += gap;
     if (pend.mode === 'cpu') { d = UI.option(ctx, 'Dificuldade da CPU', DIFFS[o.difficulty].nome, x, y, w, h); if (d) { o.difficulty = g.nextDiff(d); g.saveOptions(); } y += gap; }
-    d = UI.option(ctx, 'Replay dos gols', o.replay ? 'Sim' : 'Não', x, y, w, h); if (d) { o.replay = !o.replay; g.saveOptions(); } y += gap;
     g.applyRules(g.rulesFromOptions()); // o campo ao fundo já mostra o gol e os obstáculos escolhidos
     text(ctx, ruleText(g.rulesFromOptions()), W / 2, y + 12, 18, '#ffd60a', 'center', { lw: 4 });
     y += 36;
@@ -3900,7 +3918,7 @@ function drawAvatar(ctx, prof, x, y, r) {
 // relatos/{mid}/{uid}: cada navegador marca o começo (u1, u2, q) e depois o placar final (a, b; w = W.O.)
 // partidas/{mid}: { u1, u2, c1, c2, a, b, q, w?, t } — o banco só aceita se os relatos dos dois baterem (no W.O., o de quem ficou na frente)
 // a = gols de quem jogou na esquerda (u1), b = da direita (u2); q: 'r' Ranqueada, 'a' Amistoso
-const RANKED_RULES = { type: 'gols', duration: 3, target: 7, goalSize: 0, pitch: 0, powers: true, crazy: false, replay: false };
+const RANKED_RULES = { type: 'gols', duration: 3, target: 7, goalSize: 0, pitch: 0, powers: true, crazy: false, replay: true };
 const queueName = q => (q === 'r' ? 'Ranqueada' : 'Amistoso');
 const Results = {
   start(r) { return FB.req(`relatos/${r.mid}/${FB.uid}`, 'PUT', { u1: r.u1, u2: r.u2, q: r.q, t: { '.sv': 'timestamp' } }); },
@@ -3993,7 +4011,7 @@ const Rank = {
 // resumo das regras mostrado na lista de salas
 function ruleSummary(r) {
   const t = r.type === 'gols' ? `até ${r.target} gols` : r.type === 'ouro' ? 'gol de ouro' : `${r.duration} min`;
-  return [t, r.powers ? 'poderes' : 'sem poderes', r.crazy ? 'bola maluca' : '', r.replay ? 'replay' : ''].filter(Boolean).join(' · ');
+  return [t, r.powers ? 'poderes' : 'sem poderes', r.crazy ? 'bola maluca' : ''].filter(Boolean).join(' · ');
 }
 // nome digitado: sem caracteres de controle, espaços juntos, até 20 letras
 const cleanName = (v, max = 20) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -4501,7 +4519,7 @@ const Net = {
     r = r && typeof r === 'object' ? r : {};
     return { type: ['tempo', 'gols', 'ouro'].includes(r.type) ? r.type : 'tempo', duration: clamp(Number(r.duration) || 1, 1, 3),
       target: clamp(Number(r.target) || 7, 1, 20), goalSize: clamp(Number(r.goalSize) || 0, 0, GOAL_SIZES.length - 1) | 0,
-      pitch: clamp(Number(r.pitch) || 0, 0, PITCHES.length - 1) | 0, powers: r.powers !== false, crazy: !!r.crazy, replay: !!r.replay };
+      pitch: clamp(Number(r.pitch) || 0, 0, PITCHES.length - 1) | 0, powers: r.powers !== false, crazy: !!r.crazy, replay: true };
   },
 };
 
@@ -4529,8 +4547,8 @@ class Game {
   loadOptions() {
     // Regras padrão de quem nunca jogou: primeiro a marcar 7 gols.
     // Depois de cada partida iniciada, as regras usadas ficam guardadas e voltam na próxima.
-    const def = { duration: 1, difficulty: 1, music: true, sfx: true, narrator: 'boleiro', champDiff: 0, matchType: 1, target: 7, goalSize: 0, pitch: 0, powers: true, crazy: false, replay: false };
-    const RULE_KEYS = ['matchType', 'target', 'duration', 'pitch', 'powers', 'crazy', 'replay'];
+    const def = { duration: 1, difficulty: 1, music: true, sfx: true, narrator: 'boleiro', champDiff: 0, matchType: 1, target: 7, goalSize: 0, pitch: 0, powers: true, crazy: false };
+    const RULE_KEYS = ['matchType', 'target', 'duration', 'pitch', 'powers', 'crazy'];
     try {
       const o = JSON.parse(localStorage.getItem('cabecudos_opcoes_v1') || 'null');
       if (o) for (const k of ['difficulty', 'champDiff', 'music', 'sfx', 'narrator']) if (k in o) def[k] = o[k];
@@ -4544,7 +4562,7 @@ class Game {
   }
   saveOptions() { try { localStorage.setItem('cabecudos_opcoes_v1', JSON.stringify(this.options)); } catch (e) { /* sem storage */ } }
   saveRules() {
-    const o = this.options, r = { matchType: o.matchType, target: o.target, duration: o.duration, pitchId: PITCHES[o.pitch].id, powers: o.powers, crazy: o.crazy, replay: !!o.replay };
+    const o = this.options, r = { matchType: o.matchType, target: o.target, duration: o.duration, pitchId: PITCHES[o.pitch].id, powers: o.powers, crazy: o.crazy, replay: true };
     try { localStorage.setItem('cabecudos_regras_v1', JSON.stringify(r)); } catch (e) { /* sem storage */ }
   }
   resize() {
@@ -4578,7 +4596,7 @@ class Game {
   }
   rulesFromOptions() {
     const o = this.options;
-    return { type: MATCH_TYPES[o.matchType].id, duration: o.duration, target: o.target, goalSize: 0, pitch: o.pitch, powers: !!o.powers, crazy: !!o.crazy, replay: !!o.replay };
+    return { type: MATCH_TYPES[o.matchType].id, duration: o.duration, target: o.target, goalSize: 0, pitch: o.pitch, powers: !!o.powers, crazy: !!o.crazy, replay: true };
   }
   // monta traves e obstáculos conforme as regras (null = campo clássico, gol normal)
   applyRules(r) {
@@ -4889,7 +4907,7 @@ class Game {
   // inp: comandos [esquerda, direita] vindos de fora (online); sem ele, lê teclado ou CPU
   step(dt, inp) {
     const m = this.match, p1 = this.p1, p2 = this.p2, live = m.state === 'playing';
-    // online: o replay roda nos dois ao mesmo tempo e só acaba quando os dois pulam (ou no tempo máximo)
+    // online: o replay roda nos dois ao mesmo tempo e só acaba quando os dois confirmam (ou depois de 30 s, que dão tempo de baixar o lance)
     if (m.state === 'replay') {
       if (!inp) return; // fora do online o replay é só imagem (updateReplay); a partida fica parada
       if (inp[0].skip) m.skipL = true; if (inp[1].skip) m.skipR = true;
@@ -4963,9 +4981,9 @@ class Game {
 
   // ---------- replay do gol ----------
   // grava os últimos segundos do jogo (uma "foto" por quadro); depois do gol mostra o lance em câmera lenta
-  recording() { const m = this.match; return !!(m && (m.mode === 'online' ? m.rules.replay : this.options.replay && (m.mode === 'cpu' || m.mode === '2p' || m.mode === 'champ'))); }
+  recording() { const m = this.match; return !!(m && (m.mode === 'online' || m.mode === 'cpu' || m.mode === '2p' || m.mode === 'champ')); } // replay sempre ligado (desde a v3.26)
   // online só pode depender do que os dois sabem igual (as regras), não da gravação de cada PC
-  wantReplay() { const m = this.match; return m.mode === 'online' ? !!m.rules.replay && !m.replayDone : this.recording() && !m.replayDone && m.goalRec > 0 && this.rec.length > 10; }
+  wantReplay() { const m = this.match; return m.mode === 'online' ? !m.replayDone : this.recording() && !m.replayDone && m.goalRec > 0 && this.rec.length > 10; }
   recordFrame(dt) {
     const cp = p => { const c = Object.create(Player.prototype); Object.assign(c, p); c.fx = {}; for (const k in p.fx) c.fx[k] = Object.assign({}, p.fx[k]); return c; };
     const b = Object.create(Ball.prototype); Object.assign(b, this.ball); b.trail = this.ball.trail.map(o => Object.assign({}, o));
@@ -4978,8 +4996,8 @@ class Game {
   }
   startReplay() {
     const m = this.match;
-    if (m.mode === 'online') { m.state = 'replay'; m.replayDone = true; m.replayT = 12; m.skipL = m.skipR = false; return; } // a imagem vem de buildReplay
-    this.buildReplay(); m.state = 'replay'; m.replayDone = true; UI.reset();
+    if (m.mode === 'online') { m.state = 'replay'; m.replayDone = true; m.replayT = 30; m.skipL = m.skipR = false; return; } // a imagem vem de buildReplay
+    this.buildReplay(); m.state = 'replay'; m.replayDone = true; m.okL = m.okR = false; UI.reset();
   }
   // monta o lance a partir do que este PC gravou
   buildReplay() {
@@ -4999,8 +5017,7 @@ class Game {
     if (this.toast) { this.toast.t -= dt; if (this.toast.t <= 0) this.toast = null; }
     if (r.t >= r.total) {
       if (r.rec) { try { r.rec.stop(); } catch (e) { /* já parou */ } r.rec = null; this.showToast('Lance salvo!', '#8ac926'); }
-      if (this.match.mode === 'online') { r.t = r.total; Net.skipReq = true; } // acabou aqui: avisa o outro e espera ele
-      else this.endReplay();
+      r.t = 0; r.real = Math.max(r.real, 0.3); // o lance repete até confirmar
     }
   }
   endReplay() {
