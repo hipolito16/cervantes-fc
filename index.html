@@ -2076,8 +2076,10 @@ function drawShadow(ctx, x, height, w) {
 //  Cada categoria tem um espaço; o item usado fica salvo neste navegador.
 //  LOJA_TESTE = true libera tudo para testar (os pontos ainda não existem: saldo 0).
 // =====================================================================
-// A loja ainda não aparece para os jogadores: só no localhost (para testar, com tudo liberado).
-const LOJA_VISIVEL = (() => { try { return /^(localhost|127.0.0.1)$/.test(String(location.hostname)); } catch (e) { return false; } })();
+// A loja só aparece no localhost (para testar) e na semana livre, com tudo liberado nos dois casos.
+const LOJA_LOCAL = (() => { try { return /^(localhost|127.0.0.1)$/.test(String(location.hostname)); } catch (e) { return false; } })();
+const LOJA_LIVRE = Date.now() < Date.parse('2026-12-14T03:00:00Z'); // semana livre: de 07/12 até domingo 13/12 às 23:59 (Brasília)
+const LOJA_VISIVEL = LOJA_LOCAL || LOJA_LIVRE;
 const LOJA_TESTE = LOJA_VISIVEL;
 const SHOP_CATS = [
   { id: 'aura', nome: 'Auras' },
@@ -2136,7 +2138,7 @@ const Shop = {
   pontos: 0, eq: {}, owned: {},
   load() {
     try { const d = JSON.parse(localStorage.getItem('cabecudos_loja_v1') || 'null'); if (d) { this.eq = d.eq || {}; this.owned = d.owned || {}; } } catch (e) { /* sem storage */ }
-    for (const k in this.eq) if (!SHOP_ITEMS.some(it => it.cat === k && it.id === this.eq[k])) delete this.eq[k]; // item que saiu da loja
+    for (const k in this.eq) { const it = SHOP_ITEMS.find(it => it.cat === k && it.id === this.eq[k]); if (!it || !this.has(it)) delete this.eq[k]; } // item que saiu da loja ou acabou a semana livre
   },
   save() { try { localStorage.setItem('cabecudos_loja_v1', JSON.stringify({ eq: this.eq, owned: this.owned })); } catch (e) { /* sem storage */ } },
   has(it) { return LOJA_TESTE || !!this.owned[it.cat + ':' + it.id]; },
@@ -2817,7 +2819,7 @@ const Menu = {
     this.title(ctx, 'LOJA', 50, 44);
     roundRect(ctx, W - 214, 28, 184, 40, 14); ctx.fillStyle = '#20263a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OUTLINE; ctx.stroke();
     text(ctx, Shop.pontos + ' pontos', W - 122, 49, 20, '#ffd60a', 'center', { lw: 4 });
-    if (LOJA_TESTE) text(ctx, 'Teste: tudo liberado', W - 122, 80, 13, '#7dff9a', 'center', { lw: 3, font: FONT_UI, weight: 800 });
+    if (LOJA_TESTE) text(ctx, LOJA_LOCAL ? 'Teste: tudo liberado' : 'Semana livre até 13/12', W - 122, 80, 13, '#7dff9a', 'center', { lw: 3, font: FONT_UI, weight: 800 });
     const cat = this.lojaCat || 'aura';
     SHOP_CATS.forEach((c, i) => {
       const x = 30 + (i % 4) * 226, y = 96 + Math.floor(i / 4) * 44;
@@ -2829,7 +2831,7 @@ const Menu = {
       const ly = y + h / 2 + (foc ? -1 : 1), col = foc ? OUTLINE : '#fff';
       ctx.beginPath(); ctx.arc(x + 20, ly, 7, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
       text(ctx, it.nome, x + 36, ly, 17, col, 'left', { lw: foc ? 0 : 3, stroke: !foc, maxWidth: 250 });
-      text(ctx, on ? '✔ usando' : Shop.has(it) ? it.preco + ' pts' : '🔒 ' + it.preco, x + w - 16, ly, 15, foc ? OUTLINE : on ? '#ffffff' : '#ffd60a', 'right', { lw: 3, stroke: !foc, font: FONT_UI, weight: 800 });
+      text(ctx, on ? '✔ usando' : LOJA_LIVRE && !LOJA_LOCAL ? 'grátis' : Shop.has(it) ? it.preco + ' pts' : '🔒 ' + it.preco, x + w - 16, ly, 15, foc ? OUTLINE : on ? '#ffffff' : '#ffd60a', 'right', { lw: 3, stroke: !foc, font: FONT_UI, weight: 800 });
     });
     Object.values(SHOP_RARITY).forEach((rr, i) => {
       const x = 60 + i * 130; ctx.beginPath(); ctx.arc(x, 466, 6, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();

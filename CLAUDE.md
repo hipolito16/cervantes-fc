@@ -55,6 +55,7 @@ Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 - Desde a v3.22 a loja (`Shop`, `SHOP_ITEMS`) está no código, mas só aparece no localhost (`LOJA_VISIVEL`), com tudo liberado para testar. Os jogadores ainda não veem nada, e não existe jeito de ganhar pontos.
 - As skins são só visuais e valem para o meu craque. No online, elas viajam junto com o craque (`charPayload` → `sk`), e o outro lado aplica com `Shop.clean`. A bola veste a skin de quem tocou por último.
 - Nada da loja entra em Novidades enquanto ela estiver escondida.
+- **Semana livre (07/12 a 13/12/2026):** `LOJA_LIVRE` mostra a loja para todos, com tudo grátis, até domingo 13/12 às 23:59 (Brasília). Enviada sem subir a versão, a pedido do usuário. Depois disso a loja some sozinha e as skins usadas deixam de valer ao abrir o jogo (`Shop.load`).
 
 ## Plano: contas no online (decidido em 04/12/2026)
 - Conta obrigatória para o online, com login pelo Google (Firebase Auth) ou pelo Discord (o Worker troca o login do Discord por um custom token do Firebase). O login fica salvo até a pessoa clicar em "Sair".
