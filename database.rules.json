@@ -150,6 +150,94 @@
         }
       }
     },
+    "relatos2": {
+      "$mid": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && $mid.matches(/^[0-9]{4}_[0-9]{10,16}$/) && (!data.exists() || !data.child('a').exists())",
+          ".validate": "newData.hasChildren(['u1', 'u2', 'u3', 'u4', 't']) && (newData.child('u1').val() === $uid || newData.child('u2').val() === $uid || newData.child('u3').val() === $uid || newData.child('u4').val() === $uid) && newData.child('u1').val() !== newData.child('u2').val() && newData.child('u1').val() !== newData.child('u3').val() && newData.child('u1').val() !== newData.child('u4').val() && newData.child('u2').val() !== newData.child('u3').val() && newData.child('u2').val() !== newData.child('u4').val() && newData.child('u3').val() !== newData.child('u4').val() && (!data.exists() || (data.child('u1').val() === newData.child('u1').val() && data.child('u2').val() === newData.child('u2').val() && data.child('u3').val() === newData.child('u3').val() && data.child('u4').val() === newData.child('u4').val())) && (newData.child('a').exists() === newData.child('b').exists())",
+          "u1": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "u2": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "u3": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "u4": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "a": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99 && newData.val() % 1 === 0"
+          },
+          "b": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99 && newData.val() % 1 === 0"
+          },
+          "w": {
+            ".validate": "newData.val() === true"
+          },
+          "t": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "duplas": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "u1",
+        "u2",
+        "u3",
+        "u4",
+        "t"
+      ],
+      "$mid": {
+        ".write": "auth != null && !data.exists() && $mid.matches(/^[0-9]{4}_[0-9]{10,16}$/)",
+        ".validate": "newData.hasChildren(['u1', 'u2', 'u3', 'u4', 'c1', 'c2', 'c3', 'c4', 'a', 'b', 't']) && (auth.uid === newData.child('u1').val() || auth.uid === newData.child('u2').val() || auth.uid === newData.child('u3').val() || auth.uid === newData.child('u4').val()) && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('u1').val() === newData.child('u1').val() && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('u2').val() === newData.child('u2').val() && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('u3').val() === newData.child('u3').val() && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('u4').val() === newData.child('u4').val() && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('u1').val() === newData.child('u1').val() && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('u2').val() === newData.child('u2').val() && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('u3').val() === newData.child('u3').val() && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('u4').val() === newData.child('u4').val() && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('u1').val() === newData.child('u1').val() && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('u2').val() === newData.child('u2').val() && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('u3').val() === newData.child('u3').val() && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('u4').val() === newData.child('u4').val() && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('u1').val() === newData.child('u1').val() && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('u2').val() === newData.child('u2').val() && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('u3').val() === newData.child('u3').val() && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('u4').val() === newData.child('u4').val() && ((newData.child('w').val() !== true && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('b').val() === newData.child('b').val() && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('w').val() !== true && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('b').val() === newData.child('b').val() && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('w').val() !== true && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('b').val() === newData.child('b').val() && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('w').val() !== true && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('b').val() === newData.child('b').val() && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('w').val() !== true) || (newData.child('w').val() === true && root.child('relatos2').child($mid).child(auth.uid).child('w').val() === true && root.child('relatos2').child($mid).child(auth.uid).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(auth.uid).child('b').val() === newData.child('b').val() && (((auth.uid === newData.child('u1').val() || auth.uid === newData.child('u3').val()) && newData.child('a').val() > newData.child('b').val()) || ((auth.uid === newData.child('u2').val() || auth.uid === newData.child('u4').val()) && newData.child('b').val() > newData.child('a').val())) && (!root.child('relatos2').child($mid).child(newData.child('u1').val()).child('a').exists() || (root.child('relatos2').child($mid).child(newData.child('u1').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u1').val()).child('b').val() === newData.child('b').val())) && (!root.child('relatos2').child($mid).child(newData.child('u2').val()).child('a').exists() || (root.child('relatos2').child($mid).child(newData.child('u2').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u2').val()).child('b').val() === newData.child('b').val())) && (!root.child('relatos2').child($mid).child(newData.child('u3').val()).child('a').exists() || (root.child('relatos2').child($mid).child(newData.child('u3').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u3').val()).child('b').val() === newData.child('b').val())) && (!root.child('relatos2').child($mid).child(newData.child('u4').val()).child('a').exists() || (root.child('relatos2').child($mid).child(newData.child('u4').val()).child('a').val() === newData.child('a').val() && root.child('relatos2').child($mid).child(newData.child('u4').val()).child('b').val() === newData.child('b').val()))))",
+        "u1": {
+          ".validate": "newData.isString()"
+        },
+        "u2": {
+          ".validate": "newData.isString()"
+        },
+        "u3": {
+          ".validate": "newData.isString()"
+        },
+        "u4": {
+          ".validate": "newData.isString()"
+        },
+        "c1": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "c2": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "c3": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "c4": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "a": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99 && newData.val() % 1 === 0"
+        },
+        "b": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99 && newData.val() % 1 === 0"
+        },
+        "w": {
+          ".validate": "newData.val() === true"
+        },
+        "t": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "pedidos": {
       "$n": {
         ".write": "auth != null && !data.exists() && $n.matches(/^[a-z0-9]{10,20}$/)",
