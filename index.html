@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.28';
+const VERSION = '3.29';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.29', data: '07/12', titulo: 'Ranqueada, 1x1 e 2x2', itens: ['Os tipos de sala agora são Ranqueada, 1x1 (o antigo Amistoso) e 2x2', 'As partidas 2x2 entram no seu histórico', 'Meus números ganhou a aba 2x2', 'O ranking semanal continua só com a Ranqueada'] },
   { v: '3.28', data: '07/12', titulo: '2x2 no online', itens: ['Nova sala 2x2: duas duplas, 4 pessoas, cada uma no seu computador', 'Na criação da sala escolha o tipo 2x2; na sala, cada um pode trocar de lado enquanto houver vaga', 'A partida começa quando tiver 2 de cada lado', 'Uma setinha amarela mostra qual é o seu craque', 'O replay volta quando os 4 apertarem um comando ou depois de 30 segundos', 'Se alguém sair no meio, a partida acaba por W.O.', 'O 2x2 ainda não conta para o ranking'] },
   { v: '3.27', data: '07/12', titulo: 'Regras iguais para todos', itens: ['Toda partida agora vai até 7 gols, com poderes e sem bola maluca', 'Não existe mais tela para mudar as regras; contra a CPU você só escolhe a dificuldade', 'O campeonato continua do mesmo jeito', 'No online, Ranqueada e Amistoso têm as mesmas regras: só a Ranqueada vale para o ranking'] },
   { v: '3.26', data: '07/12', titulo: 'Replay em todo gol', itens: ['Todo gol agora tem replay, em todos os modos, inclusive na Ranqueada', 'O lance fica repetindo até você andar, pular ou chutar', 'No modo 2 jogadores, cada um precisa apertar um comando seu para continuar', 'No online, o jogo volta quando os dois apertarem um comando ou depois de 30 segundos, o que dá tempo de baixar o lance', 'No celular, os botões aparecem durante o replay'] },
@@ -3022,7 +3023,7 @@ const Menu = {
     this.bg(ctx, 0.62); UI.begin();
     this.title(ctx, 'MEUS NÚMEROS', 46, 40);
     const note = (t, y, c = '#cdd6ff', sz = 15) => text(ctx, t, cx, y, sz, c, 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 660 });
-    for (const [q, i] of [['r', 0], ['a', 1]]) if (UI.button(ctx, queueName(q), cx - 210 + i * 220, 72, 200, 34, { size: 17, color: S.tab === q ? '#2a9d8f' : '#3a3f55' })) { S.tab = q; S.page = 0; }
+    for (const [q, i] of [['r', 0], ['a', 1], ['d', 2]]) if (UI.button(ctx, queueName(q), cx - 315 + i * 215, 72, 200, 34, { size: 17, color: S.tab === q ? '#2a9d8f' : '#3a3f55' })) { S.tab = q; S.page = 0; }
     drawPanel(ctx, x, 114, w, 370);
     if (UI.button(ctx, 'Voltar', cx - 120, 492, 240, 40, { size: 17 }) || Input.consume('Escape')) return g.go('perfil');
     if (!S.list) {
@@ -3046,11 +3047,11 @@ const Menu = {
     last.slice(S.page * per, S.page * per + per).forEach((p, i) => {
       const y = 282 + i * 40, cy = y + 17, res = p.gf > p.gs ? ['VITÓRIA', '#7dff9a'] : p.gf < p.gs ? ['DERROTA', '#ff8080'] : ['EMPATE', '#ffd60a'];
       ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x + 14, y, w - 28, 34);
-      const o = { lw: 3, font: FONT_UI, weight: 700 }, op = Account.peek(p.opp);
+      const o = { lw: 3, font: FONT_UI, weight: 700 }, op = Account.peek(p.q === 'd' ? p.mate : p.opp), nm = u => { const a = Account.peek(u); return a ? a.n : '...'; };
       text(ctx, new Date(p.t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), x + 26, cy, 13, '#cdd6ff', 'left', o);
       drawAvatar(ctx, op, x + 96, cy, 12);
-      text(ctx, op ? op.n : '...', x + 114, cy, 14, '#fff', 'left', Object.assign({ maxWidth: 170 }, o));
-      text(ctx, `${nome(p.mc)} x ${nome(p.oc)}`, x + 300, cy, 13, '#cdd6ff', 'left', Object.assign({ maxWidth: 200 }, o));
+      text(ctx, p.q === 'd' ? 'com ' + nm(p.mate) : op ? op.n : '...', x + 114, cy, 14, '#fff', 'left', Object.assign({ maxWidth: 170 }, o));
+      text(ctx, p.q === 'd' ? `x ${nm(p.opps[0])} e ${nm(p.opps[1])}` : `${nome(p.mc)} x ${nome(p.oc)}`, x + 300, cy, 13, '#cdd6ff', 'left', Object.assign({ maxWidth: 200 }, o));
       text(ctx, `${p.gf} x ${p.gs}`, x + 548, cy, 17, '#fff', 'center', { lw: 3 });
       text(ctx, res[0] + (p.w ? ' (W.O.)' : ''), x + w - 26, cy, 13, res[1], 'right', o);
     });
@@ -3947,20 +3948,27 @@ function drawAvatar(ctx, prof, x, y, r) {
 // partidas/{mid}: { u1, u2, c1, c2, a, b, q, w?, t } — o banco só aceita se os relatos dos dois baterem (no W.O., o de quem ficou na frente)
 // a = gols de quem jogou na esquerda (u1), b = da direita (u2); q: 'r' Ranqueada, 'a' Amistoso
 const RANKED_RULES = { type: 'gols', duration: 3, target: 7, goalSize: 0, pitch: 0, powers: true, crazy: false, replay: true };
-const queueName = q => (q === 'r' ? 'Ranqueada' : q === 'd' ? '2x2' : 'Amistoso');
+const queueName = q => (q === 'r' ? 'Ranqueada' : q === 'd' ? '2x2' : '1x1'); // 'a' era o Amistoso (o código no banco continua 'a')
+// 2x2: relatos2/{mid}/{uid} { u1..u4, a, b, w?, t } e duplas/{mid} { u1..u4, c1..c4, a, b, w?, t } — u1 e u3 na esquerda, u2 e u4 na direita
 const Results = {
-  start(r) { return FB.req(`relatos/${r.mid}/${FB.uid}`, 'PUT', { u1: r.u1, u2: r.u2, q: r.q, t: { '.sv': 'timestamp' } }); },
+  start(r) {
+    if (r.duo) return FB.req(`relatos2/${r.mid}/${FB.uid}`, 'PUT', { u1: r.u[0], u2: r.u[1], u3: r.u[2], u4: r.u[3], t: { '.sv': 'timestamp' } });
+    return FB.req(`relatos/${r.mid}/${FB.uid}`, 'PUT', { u1: r.u1, u2: r.u2, q: r.q, t: { '.sv': 'timestamp' } });
+  },
   // shortcut: no W.O. vale o placar que quem ficou mandou; se virar problema, mandar o placar parcial a cada gol
   async finish(m) {
     const r = m.rep; m.rep = null;
-    const fin = { u1: r.u1, u2: r.u2, q: r.q, a: m.scoreL, b: m.scoreR, t: { '.sv': 'timestamp' } }, rec = Object.assign({}, fin, { c1: r.c1, c2: r.c2 });
+    const us = r.duo ? { u1: r.u[0], u2: r.u[1], u3: r.u[2], u4: r.u[3] } : { u1: r.u1, u2: r.u2, q: r.q };
+    const fin = Object.assign({}, us, { a: m.scoreL, b: m.scoreR, t: { '.sv': 'timestamp' } });
+    const rec = Object.assign({}, fin, r.duo ? { c1: r.c[0], c2: r.c[1], c3: r.c[2], c4: r.c[3] } : { c1: r.c1, c2: r.c2 });
     if (m.wo) fin.w = rec.w = true;
-    try { await r.started; await FB.req(`relatos/${r.mid}/${FB.uid}`, 'PUT', fin); } catch (e) { return; }
+    const rel = r.duo ? 'relatos2/' : 'relatos/', dst = r.duo ? 'duplas/' : 'partidas/';
+    try { await r.started; await FB.req(rel + `${r.mid}/${FB.uid}`, 'PUT', fin); } catch (e) { return; }
     // o primeiro a ter os dois relatos prontos grava a partida; o outro encontra ela já gravada
     for (let i = 0; i < 8; i++) {
-      try { await FB.req('partidas/' + r.mid, 'PUT', rec); return; } catch (e) { /* o relato do outro ainda não chegou */ }
+      try { await FB.req(dst + r.mid, 'PUT', rec); return; } catch (e) { /* o relato dos outros ainda não chegou */ }
       await new Promise(res => setTimeout(res, 1500 + i * 500));
-      try { if (await FB.req('partidas/' + r.mid)) return; } catch (e) { /* tenta de novo */ }
+      try { if (await FB.req(dst + r.mid)) return; } catch (e) { /* tenta de novo */ }
     }
   },
 };
@@ -3969,6 +3977,13 @@ function myMatches(all, uid) {
   return all.filter(p => p && (p.u1 === uid || p.u2 === uid) && typeof p.t === 'number').sort((x, y) => x.t - y.t).map(p => {
     const l = p.u1 === uid;
     return { gf: l ? p.a : p.b, gs: l ? p.b : p.a, opp: l ? p.u2 : p.u1, mc: l ? p.c1 : p.c2, oc: l ? p.c2 : p.c1, q: p.q, w: !!p.w, t: p.t };
+  });
+}
+// 2x2: lugares u1/u3 na esquerda (gols a), u2/u4 na direita (gols b)
+function myDuos(all, uid) {
+  return all.filter(p => p && [p.u1, p.u2, p.u3, p.u4].includes(uid) && typeof p.t === 'number').sort((x, y) => x.t - y.t).map(p => {
+    const u = [p.u1, p.u2, p.u3, p.u4], c = [p.c1, p.c2, p.c3, p.c4], i = u.indexOf(uid), l = i % 2 === 0, mate = (i + 2) % 4;
+    return { gf: l ? p.a : p.b, gs: l ? p.b : p.a, mate: u[mate], mc: c[i], opps: l ? [u[1], u[3]] : [u[0], u[2]], q: 'd', w: !!p.w, t: p.t };
   });
 }
 function statsOf(L) {
@@ -3986,8 +4001,9 @@ const Stats = {
     this.list = null; this.err = false; this.page = 0;
     try {
       const uid = Account.user.uid, q = k => FB.req('partidas', 'GET', undefined, `&orderBy=%22${k}%22&equalTo=%22${encodeURIComponent(uid)}%22`);
-      const [a, b] = await Promise.all([q('u1'), q('u2')]);
-      this.list = myMatches(Object.values(Object.assign({}, a, b)), uid);
+      const qd = k => FB.req('duplas', 'GET', undefined, `&orderBy=%22${k}%22&equalTo=%22${encodeURIComponent(uid)}%22`).catch(() => null); // 2x2: sem as regras novas no banco, só fica vazio
+      const [a, b, ...d] = await Promise.all([q('u1'), q('u2'), qd('u1'), qd('u2'), qd('u3'), qd('u4')]);
+      this.list = myMatches(Object.values(Object.assign({}, a, b)), uid).concat(myDuos(Object.values(Object.assign({}, ...d)), uid));
     } catch (e) { this.err = true; }
   },
 };
@@ -4405,7 +4421,7 @@ const Net = {
     } finally { this.busy = ''; }
   },
   card(st) { return { n: this.roomName, p: !!this.roomPw, st, r: this.label() }; },
-  label() { return this.queue === 'r' ? 'Ranqueada · até 7 gols' : this.queue === 'd' ? '2x2 · até 7 gols' : 'Amistoso · ' + ruleSummary(this.rules); },
+  label() { return queueName(this.queue) + ' · até 7 gols'; },
   async joinRoom(code, pw) {
     if (this.busy) return;
     this.busy = 'Entrando na sala...'; this.status = ''; this.roomPw = pw || ''; this.roomName = '';
@@ -4596,7 +4612,7 @@ const Net = {
     this.side = this.role === 'host' ? hs : (hs === 'left' ? 'right' : 'left');
     this.seed = Number(mm.seed) | 0; this.slot = this.side === 'left' ? 0 : 1;
     const q = mm.q === 'r' ? 'r' : 'a';
-    g.startMatch({ mode: 'online', p1: this.charFrom(mm.p1), p2: this.charFrom(mm.p2), rules: Object.assign({}, RANKED_RULES) }); // Ranqueada e Amistoso têm as mesmas regras; só a Ranqueada vale para o ranking
+    g.startMatch({ mode: 'online', p1: this.charFrom(mm.p1), p2: this.charFrom(mm.p2), rules: Object.assign({}, RANKED_RULES) }); // Ranqueada e 1x1 têm as mesmas regras; só a Ranqueada vale para o ranking
     if (this.side === 'left') g.p2.skin = Shop.clean(mm.p2 && mm.p2.sk); else g.p1.skin = Shop.clean(mm.p1 && mm.p1.sk); // skins do adversário
     const opp = this.opponent(), ou = opp && opp.presence && typeof opp.presence.u === 'string' ? opp.presence.u : '';
     const m = g.match; m.users = this.side === 'left' ? [FB.uid, ou] : [ou, FB.uid]; m.q = q;
@@ -4615,6 +4631,10 @@ const Net = {
     g.startMatch({ mode: 'online', p1: ch(0), p2: ch(1), mates: [ch(2), ch(3)], rules: Object.assign({}, RANKED_RULES) });
     g.pl().forEach((p, i) => { if (i !== slot) p.skin = Shop.clean(sl[i].ch && sl[i].ch.sk); });
     const m = g.match; m.users = sl.map(x => (typeof x.u === 'string' ? x.u : '')); m.q = 'd';
+    if (/^[0-9]+$/.test(String(mm.id)) && new Set(m.users.filter(Boolean)).size === 4 && m.users[slot] === FB.uid) { // os 4 com conta e diferentes
+      const r = m.rep = { duo: true, mid: `${this.code}_${mm.id}`, u: m.users, c: g.pl().map(p => p.char.id) };
+      r.started = Results.start(r); r.started.catch(() => { m.rep = null; });
+    }
   },
   // fim da contagem: começa o rollback. Atraso fixo no próprio comando só com ping alto (acima de ~165 ms).
   startRoll(g) {

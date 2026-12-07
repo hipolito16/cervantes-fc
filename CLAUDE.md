@@ -39,7 +39,7 @@ Textos de Novidades:
 - Discord (desde a v3.15): o jogo abre o Discord numa janela; o Worker (`/discord`) troca o código pelo usuário, cria um custom token do Firebase (uid `discord:<id>`, ou o uid da conta Google vinculada em `vinculos/{idDiscord}`) e guarda o resultado 5 min no KV; o jogo busca em `/discord/resultado`. Vincular Discord: o jogo grava `pedidos/{nonce}` com o próprio uid e o Worker grava `vinculos/` e `discords/{uid}`. Vincular Google: `linkWithPopup` do Firebase.
   - Secrets do Worker (só no painel da Cloudflare, nunca no repositório nem no chat): `DISCORD_CLIENT_SECRET` e `FIREBASE_SA` (JSON da conta de serviço). O Client ID do Discord é público e está no código.
 - O login anônimo do Firebase está desligado: o banco só aceita contas Google e Discord.
-- **2x2 (desde a v3.28):** tipo "2x2" na criação da sala (`Net.queue = 'd'`, `Net.duo`). O anfitrião aceita até 3 convidados (`acc4`), guarda os lados em `presence.tm` e repassa os comandos de todos (`PeerRoom` com `setRelay`). Lugares na partida: 0 e 2 esquerda, 1 e 3 direita (`Net.slot`, `mm.sl`); os parceiros ficam em `game.mates`. O `Rollback` aceita N jogadores (`d.sl` diz quem mandou). Não grava resultado: fica fora do ranking, do histórico e dos números.
+- **2x2 (desde a v3.28):** tipo "2x2" na criação da sala (`Net.queue = 'd'`, `Net.duo`). O anfitrião aceita até 3 convidados (`acc4`), guarda os lados em `presence.tm` e repassa os comandos de todos (`PeerRoom` com `setRelay`). Lugares na partida: 0 e 2 esquerda, 1 e 3 direita (`Net.slot`, `mm.sl`); os parceiros ficam em `game.mates`. O `Rollback` aceita N jogadores (`d.sl` diz quem mandou). Resultado (desde a v3.29): `relatos2/{mid}/{uid}` e `duplas/{mid}` (u1 e u3 na esquerda, u2 e u4 na direita); só grava se os 4 relatos baterem (no W.O., o de quem ficou na frente). Aparece na aba 2x2 de "Meus números" e fica fora do ranking.
 - Lista de salas no Firebase Realtime Database (projeto `cervantes-fc`). Regras publicadas no console; a cópia está em `database.rules.json`. A senha da sala é conferida pelo anfitrião e nunca vai ao Firebase.
 - Queda: pausa "Reconectando…" por até 15 s, depois W.O. O replay dos gols é sincronizado entre os dois e repete até os dois apertarem uma tecla ou clicarem (no máximo 30 s). Desde a v3.26 o replay é sempre ligado em todos os modos, sem opção para desligar.
 - **Produção com dados reais (desde 04/12/2026):** o banco e as contas do Firebase têm partidas reais. Nunca apagar dados nem criar contas ou partidas de teste nele. Mudanças nas regras do banco ou no Worker valem na hora para todo mundo: conferir com cuidado.
@@ -72,7 +72,7 @@ Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 - O nome e a foto aparecem na lista de salas, na sala, no placar e no fim da partida.
 - Filas:
   - **Ranqueada:** primeiro a 7 gols, campo clássico, gol normal, poderes ligados, sem bola maluca, com replay (desde a v3.26).
-  - **Amistoso:** mesmas regras da Ranqueada, mas não vale para o ranking. As duas entram no histórico.
+  - **1x1** (antigo Amistoso; no banco continua `q: 'a'`): mesmas regras da Ranqueada, mas não vale para o ranking. As duas entram no histórico.
 - Resultado: cada navegador envia o placar, e só grava se os dois baterem, sem o jogador ver nada. No W.O. vale o placar de quem ficou, se essa pessoa estiver na frente; empate ou quem saiu na frente não conta.
 - Esc: só "Desistir", sem 3x0. No online, desistir perdendo dá a vitória ao outro.
 - Números do perfil, separados em abas Ranqueada e Amistoso:
