@@ -7,7 +7,7 @@ Futebol 1x1 de cabeções no navegador. O jogo inteiro é o `index.html` (HTML, 
 
 ## Publicar
 - Publicar só por commit e push neste repositório. Nada de artifact ou outro site.
-- Sempre perguntar antes de commit e push. O usuário costuma aprovar com "Sim, enviar".
+- Terminada uma mudança pedida, publicar direto (versão, Novidades, tag e push) e avisar depois, sem perguntar (pedido do usuário em 06/12/2026). Exceções: o que ele mandar deixar só local, craque novo antes de ele aprovar a prévia e qualquer coisa que mexa no banco de produção.
 - Antes de enviar, checar a sintaxe: extrair o `<script>` do `index.html` e rodar `node --check`.
 - Não testar no navegador nem conferir o site depois do push, a não ser que o usuário peça.
 - Às vezes o usuário apaga o repositório no GitHub para limpar o histórico. Aí recriar com `gh repo create hipolito16/cervantes-fc --public`, um único commit `vX.Y`, só a tag da versão atual, e religar o Pages:

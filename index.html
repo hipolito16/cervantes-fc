@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.24';
+const VERSION = '3.25';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.25', data: '07/12', titulo: 'Analógico no celular', itens: ['No celular, encoste o polegar em qualquer ponto do lado esquerdo e arraste para os lados para andar', 'PULO e CHUTE ficaram maiores no canto direito, e um toque perto deles já vale'] },
   { v: '3.24', data: '06/12', titulo: 'Celular mais firme', itens: ['Os botões ficaram nos cantos de baixo, sem tapar os jogadores', 'Os botões não ficam mais presos depois de soltar o dedo', 'Segurar o dedo na tela não seleciona mais nada nem abre o menu de copiar'] },
   { v: '3.23', data: '06/12', titulo: 'Jogar no celular', itens: ['Botões na tela para andar, pular, chutar e pausar', 'No celular, jogue com o aparelho deitado; 2 Jogadores fica só no computador'] },
   { v: '3.22', data: '06/12', titulo: 'Campo clássico e campeonato sem segunda chance', itens: ['Todas as partidas agora são no campo clássico: as Barras nas áreas e os Pinos saíram', 'No campeonato, perdeu, acabou: é preciso vencer os 6 adversários seguidos para ser campeão'] },
@@ -676,30 +677,46 @@ const Input = {
 const TouchPad = {
   on: (() => { try { return matchMedia('(pointer: coarse) and (hover: none)').matches; /* celular/tablet; notebook com tela de toque continua no teclado */ } catch (e) { return false; } })(),
   held: new Set(), fsAsked: false, shown: false, canvas: null,
-  // botões na faixa abaixo do gramado, nos cantos: o dedo não cobre os craques
+  // lado esquerdo: analógico que nasce onde o polegar encosta e só lê esquerda/direita
+  STICK_R: 46, STICK_DEAD: 12, STICK_ZONE: W * 0.42,
+  stick: { id: null, bx: 0, by: 0, kx: 0 },
+  LEFT: { code: 'ArrowLeft' }, RIGHT: { code: 'ArrowRight' },
+  // lado direito: CHUTE (o mais usado) no canto e PULO ao lado, um pouco acima, no arco do polegar
   BTNS: [
-    { id: 'left', code: 'ArrowLeft', x: 60, y: 500, r: 42, ico: '◀' },
-    { id: 'right', code: 'ArrowRight', x: 166, y: 500, r: 42, ico: '▶' },
-    { id: 'jump', code: 'ArrowUp', x: W - 166, y: 500, r: 42, ico: 'PULO' },
-    { id: 'kick', code: 'Space', x: W - 60, y: 500, r: 42, ico: 'CHUTE' },
+    { id: 'jump', code: 'ArrowUp', x: W - 178, y: 478, r: 44, ico: 'PULO' },
+    { id: 'kick', code: 'Space', x: W - 72, y: 448, r: 52, ico: 'CHUTE' },
     { id: 'pause', code: 'Escape', x: W - 36, y: 36, r: 24, ico: 'II' },
   ],
   pos(t) { const r = this.canvas.getBoundingClientRect(); return [(t.clientX - r.left) / r.width * W, (t.clientY - r.top) / r.height * H]; },
-  hitBtn(x, y) { // área de toque maior que o desenho; toque na borda preta ao lado do campo vale para o botão da beira
+  hitBtn(x, y) { // no canto direito vale o botão mais perto (não precisa acertar o círculo); a pausa precisa de toque perto dela
     x = clamp(x, 0, W); y = clamp(y, 0, H);
-    let best = null, bd = 1e9;
-    for (const b of this.BTNS) { const d = Math.hypot(x - b.x, y - b.y); if (d < b.r * (b.id === 'pause' ? 1.6 : 1.75) && d < bd) { bd = d; best = b; } }
-    return best;
+    const [jump, kick, pause] = this.BTNS;
+    if (Math.hypot(x - pause.x, y - pause.y) < pause.r * 1.6) return pause;
+    if (x < W * 0.58 || y < H * 0.4) return null;
+    return Math.hypot(x - jump.x, y - jump.y) / jump.r < Math.hypot(x - kick.x, y - kick.y) / kick.r ? jump : kick;
   },
-  // a cada toque, confere quais botões têm um dedo em cima agora; o resto é solto (botão nunca fica preso)
+  // a cada toque, confere o que cada dedo está apertando agora; o resto é solto (nada fica preso)
   sync(touches) {
-    const now = new Set();
-    if (this.shown) for (const t of touches) { const [x, y] = this.pos(t), b = this.hitBtn(x, y); if (b) now.add(b); }
+    const now = new Set(), S = this.stick;
+    let st = null;
+    if (this.shown) for (const t of touches) {
+      const [x, y] = this.pos(t);
+      if (t.identifier === S.id || (S.id === null && !st && x < this.STICK_ZONE && y > 80)) { st = t; continue; }
+      const b = this.hitBtn(x, y); if (b) now.add(b);
+    }
+    if (st) {
+      const [x, y] = this.pos(st);
+      if (S.id === null) { S.id = st.identifier; S.bx = clamp(x, this.STICK_R + 20, this.STICK_ZONE - 20); S.by = clamp(y, 130, H - 50); }
+      let dx = x - S.bx;
+      if (Math.abs(dx) > this.STICK_R) { S.bx = x - Math.sign(dx) * this.STICK_R; dx = Math.sign(dx) * this.STICK_R; } // a base vem atrás do dedo: virar é rápido
+      S.kx = dx;
+      if (Math.abs(dx) > this.STICK_DEAD) now.add(dx < 0 ? this.LEFT : this.RIGHT);
+    } else { S.id = null; S.kx = 0; }
     for (const b of now) if (!this.held.has(b)) { Input.down[b.code] = true; Input.pressedAt[b.code] = performance.now(); Input.consumed[b.code] = false; Input.clickConsumed = true; }
     for (const b of this.held) if (!now.has(b)) Input.down[b.code] = false;
     this.held = now;
   },
-  releaseAll() { for (const b of this.held) Input.down[b.code] = false; this.held = new Set(); },
+  releaseAll() { for (const b of this.held) Input.down[b.code] = false; this.held = new Set(); this.stick.id = null; this.stick.kx = 0; },
   init(canvas) {
     this.canvas = canvas;
     const wrap = canvas.parentElement || canvas;
@@ -725,7 +742,16 @@ const TouchPad = {
   draw(ctx, g) {
     const m = g.match, st = m && m.state;
     this.shown = this.on && g.screen === 'match' && m.mode !== 'demo' && (st === 'playing' || st === 'goal' || st === 'ready') && !(m.mode === 'online' && Net.menuOpen);
-    if (!this.shown) { if (this.held.size) this.releaseAll(); return; }
+    if (!this.shown) { if (this.held.size || this.stick.id !== null) this.releaseAll(); return; }
+    // analógico: parado, fica um fantasma no canto mostrando onde encostar
+    const S = this.stick, on = S.id !== null, bx = on ? S.bx : 100, by = on ? S.by : 466, R = this.STICK_R;
+    ctx.save(); ctx.globalAlpha = on ? 0.5 : 0.3;
+    roundRect(ctx, bx - R - 26, by - 28, 2 * R + 52, 56, 28); ctx.fillStyle = '#20263a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    text(ctx, '◀', bx - R - 8, by + 1, 18, S.kx < -this.STICK_DEAD ? '#ffd60a' : '#fff', 'center', { lw: 3 });
+    text(ctx, '▶', bx + R + 8, by + 1, 18, S.kx > this.STICK_DEAD ? '#ffd60a' : '#fff', 'center', { lw: 3 });
+    ctx.globalAlpha = on ? 0.85 : 0.45;
+    ctx.beginPath(); ctx.arc(bx + S.kx, by, 26, 0, TAU); ctx.fillStyle = Math.abs(S.kx) > this.STICK_DEAD ? '#ffd60a' : '#cdd6ff'; ctx.fill(); ctx.strokeStyle = OUTLINE; ctx.stroke();
+    ctx.restore();
     for (const b of this.BTNS) {
       const held = this.held.has(b);
       ctx.save(); ctx.globalAlpha = held ? 0.75 : 0.42;
@@ -3127,8 +3153,8 @@ const Menu = {
       });
     };
     if (TouchPad.on) { // celular: botões na tela
-      col(280, 'NO CELULAR', [['◀  ▶', 'Andar'], ['PULO', 'Pular'], ['CHUTE', 'Chutar'], ['II', 'Pausar']]);
-      text(ctx, 'Os botões aparecem na partida. Segure o CHUTE para manter o pé no alto. Jogue com o celular deitado.', W / 2, 410, 15, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 860 });
+      col(280, 'NO CELULAR', [['◀ ● ▶', 'Andar (arraste)'], ['PULO', 'Pular'], ['CHUTE', 'Chutar'], ['II', 'Pausar']]);
+      text(ctx, 'Encoste o polegar em qualquer ponto do lado esquerdo e arraste para os lados. Segure o CHUTE para manter o pé no alto. Jogue com o celular deitado.', W / 2, 410, 15, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 860 });
     } else {
       col(60, 'JOGADOR 1', [['A  D', 'Andar'], ['W', 'Pular'], ['ESPAÇO', 'Chutar'], ['ESC', 'Pausar']]);
       col(500, 'JOGADOR 2', [['← →', 'Andar'], ['↑', 'Pular'], ['P', 'Chutar'], ['ESC', 'Pausar']]);
@@ -3280,7 +3306,7 @@ const Menu = {
     ctx.save(); ctx.globalAlpha = 0.55 + 0.45 * Math.sin(g.time * 5);
     text(ctx, online ? `Começa em ${Math.max(1, Math.ceil(m.countT))}...` : TouchPad.on ? 'Toque na tela para começar' : 'Aperte ESPAÇO para começar', W / 2, 428, 28, '#fff', 'center', { lw: 6 });
     ctx.restore();
-    const hint = TouchPad.on ? '◀ ▶ andam · PULO pula · CHUTE chuta (segure para o pé ficar no alto) · II pausa' : m.mode === '2p' ? 'J1: A D W + Espaço     J2: ← → ↑ + P     Esc: pausa' : 'WASD (ou setas) andam/pulam · Espaço (ou P) chuta · Esc pausa';
+    const hint = TouchPad.on ? 'Arraste o polegar esquerdo para andar · PULO pula · CHUTE chuta (segure para o pé ficar no alto) · II pausa' : m.mode === '2p' ? 'J1: A D W + Espaço     J2: ← → ↑ + P     Esc: pausa' : 'WASD (ou setas) andam/pulam · Espaço (ou P) chuta · Esc pausa';
     text(ctx, hint, W / 2, 492, 15, '#fff', 'center', { lw: 4, font: FONT_UI, weight: 700, maxWidth: TouchPad.on ? 500 : 900 });
   },
 
