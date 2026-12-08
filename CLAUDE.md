@@ -58,9 +58,9 @@ Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 ## Loja de skins e pontos (desde a v3.30)
 - A loja (`Shop`, `SHOP_ITEMS`) fica sempre no menu. As skins são só visuais e valem para o meu craque. No online, elas viajam junto com o craque (`charPayload` → `sk`), e o outro lado aplica com `Shop.clean`. A bola veste a skin de quem tocou por último.
 - **Pontos:** calculados pelo Worker (`POST /loja`, função `ganhos` em `turn-worker.js`) a partir de `partidas/` (só Ranqueada, desde 04/12, retroativo), `lendario/{uid}/{dia}` e `compras/{uid}/{cat:id}` = `{p, t}`. Só o Worker lê e grava `lendario/` e `compras/` (sem regra no banco = o jogo não acessa). O Worker confere o token lendo `sessoes/{uid}` com o token do jogador.
-  - Ranqueada: vitória 30, derrota 10, +2 por gol; teto de 150 por dia; contra o mesmo adversário só as 3 primeiras partidas do dia valem.
+  - Ranqueada: vitória 30 (20 a partir de 14/12/2026, `RANK_NOVO`), derrota 10, +2 por gol; teto de 150 por dia; contra o mesmo adversário só as 3 primeiras partidas do dia valem.
   - Campeonato vencido na Lendária: 150 (era 100 até a v3.31), uma vez por dia (o jogo chama `/loja` com `acao: 'lendario'`; não dá para conferir, partida contra a CPU).
-  - Prêmio das semanas terminadas, top 10: Vitórias 600/400/300/150; Artilheiro 400/250/200/100. Lanterna não ganha.
+  - Prêmio das semanas terminadas, top 10: Vitórias (Pontos a partir de 14/12) 600/400/300/150; Artilheiro 400/250/200/100. Lanterna não ganha.
   - 1x1, 2x2, Jogar vs CPU e 2 jogadores não valem pontos. "Dia" = 00:00–23:59 de Brasília.
 - **Preços:** em `SHOP_ITEMS` e copiados em `PRECOS` no `turn-worker.js`. Mudou um, muda o outro e republica o Worker.
 - Compra com escrita condicional (ETag) em `compras/{uid}`: duas compras ao mesmo tempo não gastam o mesmo ponto.
@@ -89,6 +89,7 @@ Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
   - gols feitos, gols sofridos e gols por partida;
   - "gols por gol sofrido" (feitos ÷ sofridos; 0 sofrido conta como 1);
   - maior sequência de vitórias.
+- **Ranking de Pontos (a partir de 14/12/2026, `RANK_NOVO`; v3.33):** a coluna Vitórias vira Pontos. Toda semana começa em 0 e pode negativar; só aparece quem jogou. Vitória vale 32 × a chance que o vencedor tinha de perder (Elo, 400 de diferença = 10 para 1), mínimo 1; quem perde, perde o mesmo; empate não muda. Contra o mesmo adversário no mesmo dia: 100%, 75%, 50% e depois 25%. Artilheiro só conta os gols das 3 primeiras partidas do dia contra o mesmo adversário. Desempate: saldo de gols, depois quem chegou primeiro. A função `rankings(all, s)` é a mesma no jogo e no `turn-worker.js` (prêmio da loja): mudou uma, copia na outra.
 - Rankings semanais, só da Ranqueada:
   - A semana vai de segunda 00:00 a domingo 23:59, horário de Brasília.
   - Cada ranking mostra só o top 10.

@@ -112,19 +112,38 @@ function semanaIni(t) {
   const d = new Date(t - BRT), day = (d.getUTCDay() + 6) % 7;
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day) + BRT;
 }
-// igual a rankings() do jogo (vitórias e artilheiro)
-function rankings(all) {
-  const P = {}, get = u => P[u] || (P[u] = { u, n: 0, v: 0, d: 0, gf: 0, gs: 0, vt: 0 });
-  for (const p of all.slice().sort((a, b) => a.t - b.t))
-    for (const [u, gf, gs] of [[p.u1, p.a, p.b], [p.u2, p.b, p.a]]) {
-      const s = get(u); s.n++; s.gf += gf; s.gs += gs;
-      if (gf > gs) { s.v++; s.vt = p.t; } else if (gf < gs) s.d++;
+// igual a rankings() do jogo (copiar de lá quando mudar)
+// Ranking da semana (a partir de 14/12 = RANK_NOVO): Pontos no lugar de Vitórias. Todos começam em 0 e pode negativar.
+// Vitória vale 32 × a chance que o vencedor tinha de perder (conta do Elo, 400 de diferença = 10 para 1); quem perde, perde o mesmo.
+// Contra o mesmo adversário no mesmo dia: 1ª 100%, 2ª 75%, 3ª 50%, depois 25% (mínimo 1). Empate não muda os pontos.
+// Artilheiro: só os gols das 3 primeiras partidas do dia contra o mesmo adversário. Lanterna: igual a antes.
+// Semanas antigas (s < RANK_NOVO): ranking de Vitórias e todos os gols.
+const RANK_NOVO = Date.UTC(2026, 11, 14) + BRT, REPETE = [1, 0.75, 0.5, 0.25];
+function rankings(all, s = 0) {
+  const novo = s >= RANK_NOVO, P = {}, vs = {}, get = u => P[u] || (P[u] = { u, n: 0, v: 0, d: 0, gf: 0, gs: 0, ga: 0, vt: 0, pt: 0, pv: 0 });
+  for (const p of all.filter(p => p && p.q === 'r' && typeof p.t === 'number').sort((a, b) => a.t - b.t)) {
+    const k = Math.floor((p.t - BRT) / DAY) + '|' + [p.u1, p.u2].sort().join('|'), rep = vs[k] = (vs[k] || 0) + 1;
+    const A = get(p.u1), B = get(p.u2);
+    if (novo && p.a !== p.b) {
+      const [w, l] = p.a > p.b ? [A, B] : [B, A], perde = 1 - 1 / (1 + Math.pow(10, (l.pt - w.pt) / 400));
+      const val = Math.max(1, Math.round(32 * perde * REPETE[Math.min(rep, 4) - 1]));
+      w.pt += val; l.pt -= val; w.pv = l.pv = p.t;
     }
-  const L = Object.values(P), sd = s => s.gf - s.gs, top = (f, c) => L.filter(f).sort(c).slice(0, 10);
-  return { v: top(s => s.v > 0, (a, b) => b.v - a.v || sd(b) - sd(a) || a.vt - b.vt), g: top(s => s.gf > 0, (a, b) => b.gf - a.gf || a.n - b.n) };
+    for (const [x, gf, gs] of [[A, p.a, p.b], [B, p.b, p.a]]) {
+      x.n++; x.gf += gf; x.gs += gs; if (!novo || rep <= 3) x.ga += gf;
+      if (gf > gs) { x.v++; x.vt = p.t; } else if (gf < gs) x.d++;
+    }
+  }
+  const L = Object.values(P), sd = x => x.gf - x.gs, top = (f, c) => L.filter(f).sort(c).slice(0, 10);
+  return {
+    novo,
+    v: novo ? top(() => true, (a, b) => b.pt - a.pt || sd(b) - sd(a) || a.pv - b.pv) : top(x => x.v > 0, (a, b) => b.v - a.v || sd(b) - sd(a) || a.vt - b.vt),
+    g: top(x => x.ga > 0, (a, b) => b.ga - a.ga || a.n - b.n),
+    l: top(x => x.d > 0, (a, b) => b.d - a.d || sd(a) - sd(b)),
+  };
 }
-// pontos ganhos: Ranqueada (vitória 30, derrota 10, +2 por gol; até 150 por dia; só as 3 primeiras contra o mesmo rival no dia),
-// prêmios das semanas já terminadas (top 10 de Vitórias e Artilheiro) e 100 por dia com campeonato Lendário vencido
+// pontos ganhos: Ranqueada (vitória 30, ou 20 a partir de 14/12; derrota 10, +2 por gol; até 150 por dia; só as 3 primeiras contra o mesmo rival no dia),
+// prêmios das semanas já terminadas (top 10 de Vitórias, ou de Pontos desde 14/12, e Artilheiro) e 150 por dia com campeonato Lendário vencido
 function ganhos(partidas, lend, uid, now) {
   const R = partidas.filter(p => p && p.q === 'r' && typeof p.t === 'number' && typeof p.a === 'number' && typeof p.b === 'number').sort((a, b) => a.t - b.t);
   const dia = {}, vs = {}, semanas = {};
@@ -134,11 +153,11 @@ function ganhos(partidas, lend, uid, now) {
     if (p.u1 !== uid && p.u2 !== uid) continue;
     const l = p.u1 === uid, gf = l ? p.a : p.b, gs = l ? p.b : p.a, d = diaBR(p.t), k = d + '|' + (l ? p.u2 : p.u1);
     if ((vs[k] = (vs[k] || 0) + 1) > MESMO_RIVAL) continue;
-    const add = Math.min((gf > gs ? 30 : 10) + 2 * gf, TETO_DIA - (dia[d] || 0));
+    const add = Math.min((gf > gs ? (p.t >= RANK_NOVO ? 20 : 30) : 10) + 2 * gf, TETO_DIA - (dia[d] || 0));
     if (add > 0) { dia[d] = (dia[d] || 0) + add; ranq += add; }
   }
   for (const s in semanas) {
-    const r = rankings(semanas[s]);
+    const r = rankings(semanas[s], Number(s));
     r.v.forEach((x, i) => { if (x.u === uid) sem += PREMIO_V[i]; });
     r.g.forEach((x, i) => { if (x.u === uid) sem += PREMIO_G[i]; });
   }

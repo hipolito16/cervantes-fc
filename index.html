@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.32';
+const VERSION = '3.33';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.33', data: '08/12', titulo: 'Ranking de Pontos (a partir de 14/12)', itens: ['A partir de segunda, 14/12, o ranking de Vitórias vira ranking de Pontos, e toda semana começa do zero', 'Ganhar de quem tem mais pontos que você vale mais (até 32); ganhar de quem tem menos vale pouco. Quem perde, perde o mesmo tanto', 'Jogar várias vezes no mesmo dia contra a mesma pessoa vale cada vez menos', 'No Artilheiro, só contam os gols das 3 primeiras partidas do dia contra a mesma pessoa', 'Na loja, a vitória na Ranqueada passa a valer 20 pontos (derrota 10 e gol 2 continuam iguais)', 'O prêmio da semana na loja passa a seguir o ranking de Pontos'] },
   { v: '3.32', data: '08/12', titulo: 'Prêmio maior na Lendária', itens: ['Vencer o campeonato na Lendária agora vale 150 pontos (antes eram 100), uma vez por dia'] },
   { v: '3.31', data: '08/12', titulo: 'Provar antes de comprar', itens: ['Na loja, toque num item trancado para ver como ele fica no seu craque antes de comprar', 'Gostou? Toque de novo no item ou no botão Comprar', 'Gol e provocação que você está provando também aparecem no Ver no campo'] },
   { v: '3.30', data: '08/12', titulo: 'Pontos e loja', itens: ['A loja agora fica sempre no menu, para todo mundo', 'As skins agora são compradas com pontos: só usa quem comprou', 'Ganhe pontos na Ranqueada: 30 por vitória, 10 por derrota e mais 2 por gol (até 150 por dia)', 'Vencer o campeonato na Lendária vale 100 pontos, uma vez por dia', 'Os 10 primeiros do ranking da semana em Vitórias e Artilheiro ganham pontos', 'Quem jogou Ranqueada desde o começo já recebeu os pontos dessas partidas e o prêmio da semana passada', 'Na loja, toque num item trancado para comprar; o botão Como ganhar pontos explica tudo', 'O ranking ganhou medalhas para o 1º, 2º e 3º lugar'] },
@@ -2925,7 +2926,8 @@ const Menu = {
     const row = (t, v, x, y, w = 400) => { text(ctx, t, x, y, 15, '#fff', 'left', Object.assign({ maxWidth: w - 90 }, o)); text(ctx, v, x + w, y, 15, '#7dff9a', 'right', o); };
     const L = cx - 430, R = cx + 30;
     sec('RANQUEADA (online)', L, 104);
-    row('Vitória', '30 pontos', L, 136); row('Derrota', '10 pontos', L, 164); row('Cada gol feito', '+2 pontos', L, 192);
+    const novo = Date.now() >= RANK_NOVO;
+    row('Vitória', (novo ? 20 : 30) + ' pontos', L, 136); row('Derrota', '10 pontos', L, 164); row('Cada gol feito', '+2 pontos', L, 192);
     text(ctx, 'Até 150 pontos por dia na Ranqueada.', L, 224, 13, '#cdd6ff', 'left', o);
     text(ctx, 'Contra o mesmo adversário, só as 3 primeiras', L, 246, 13, '#cdd6ff', 'left', o);
     text(ctx, 'partidas do dia valem pontos.', L, 264, 13, '#cdd6ff', 'left', o);
@@ -2935,14 +2937,17 @@ const Menu = {
     text(ctx, '1x1, 2x2, Jogar vs CPU e 2 jogadores não valem pontos.', L, 398, 13, '#cdd6ff', 'left', o);
     text(ctx, 'O dia vai de 00:00 a 23:59, horário de Brasília.', L, 418, 13, '#cdd6ff', 'left', o);
     sec('RANKING DA SEMANA (Ranqueada)', R, 104);
-    text(ctx, 'Vitórias', R + 250, 136, 14, '#ffd60a', 'center', o); text(ctx, 'Artilheiro', R + 360, 136, 14, '#ffd60a', 'center', o);
+    text(ctx, novo ? 'Pontos' : 'Vitórias', R + 250, 136, 14, '#ffd60a', 'center', o); text(ctx, 'Artilheiro', R + 360, 136, 14, '#ffd60a', 'center', o);
     [['1º', 600, 400], ['2º', 400, 250], ['3º', 300, 200], ['4º ao 10º', 150, 100]].forEach(([pos, v, a], i) => {
       const y = 168 + i * 32;
       if (i < 3) drawMedal(ctx, R + 14, y, i); else text(ctx, pos, R, y, 15, '#fff', 'left', o);
       if (i < 3) text(ctx, pos + ' lugar', R + 34, y, 15, '#fff', 'left', o);
       text(ctx, String(v), R + 250, y, 15, '#7dff9a', 'center', o); text(ctx, String(a), R + 360, y, 15, '#7dff9a', 'center', o);
     });
-    text(ctx, 'Os prêmios entram quando a semana acaba (domingo 23:59).', R, 302, 13, '#cdd6ff', 'left', o);
+    text(ctx, 'Os prêmios entram quando a semana acaba (domingo 23:59).', R, 282, 13, '#cdd6ff', 'left', o);
+    const ow = Object.assign({ maxWidth: 420 }, o);
+    text(ctx, (novo ? 'Pontos' : 'A partir de 14/12, Pontos') + ': toda semana começa do 0.', R, 302, 13, '#cdd6ff', 'left', ow);
+    text(ctx, 'Vitória vale de 1 a 32: mais contra quem tem mais pontos.', R, 318, 13, '#cdd6ff', 'left', ow);
     sec('SEUS PONTOS', R, 340);
     if (!Account.ok()) text(ctx, 'Entre na sua conta do online para ganhar pontos.', R, 372, 14, '#cdd6ff', 'left', o);
     else if (!inf) text(ctx, Shop.busy ? 'Carregando...' : 'Não consegui carregar agora.', R, 372, 14, '#cdd6ff', 'left', o);
@@ -3091,7 +3096,7 @@ const Menu = {
     if (data === null) { ctx.save(); ctx.globalAlpha = 0.55 + 0.4 * Math.sin(g.time * 4); note('Carregando...', 290, '#fff'); ctx.restore(); return; }
     if (data === 'erro') { note('Não consegui carregar o ranking agora.', 270, '#ffb3b3'); if (UI.button(ctx, 'Tentar de novo', cx - 120, 300, 240, 42)) R.load(); return; }
     if (!data.n) { note('Nenhuma partida Ranqueada nesta semana ainda.', 290, '#cdd6ff'); return; }
-    const cols = [['VITÓRIAS', data.v, p => p.v], ['ARTILHEIRO', data.g, p => p.gf + (p.gf === 1 ? ' gol' : ' gols')], ['LANTERNA DA SEMANA', data.l, p => p.d + (p.d === 1 ? ' derrota' : ' derrotas')]];
+    const cols = [data.novo ? ['PONTOS', data.v, p => (p.pt > 0 ? '+' : '') + p.pt] : ['VITÓRIAS', data.v, p => p.v], ['ARTILHEIRO', data.g, p => p.ga + (p.ga === 1 ? ' gol' : ' gols')], ['LANTERNA DA SEMANA', data.l, p => p.d + (p.d === 1 ? ' derrota' : ' derrotas')]];
     const o = { lw: 3, font: FONT_UI, weight: 700 };
     cols.forEach(([t, L, val], c) => {
       const x = cx - 445 + c * 300;
@@ -4122,21 +4127,35 @@ function weekRange(back, now = Date.now()) {
 }
 const brDate = t => { const d = new Date(t - BRT); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
 // v: vitórias (desempate: saldo, depois quem chegou primeiro) · g: artilheiro (menos partidas) · l: lanterna (pior saldo)
-function rankings(all) {
-  const P = {}, get = u => P[u] || (P[u] = { u, n: 0, v: 0, d: 0, gf: 0, gs: 0, vt: 0 });
-  for (const p of all.filter(p => p && p.q === 'r' && typeof p.t === 'number').sort((a, b) => a.t - b.t))
-    for (const [u, gf, gs] of [[p.u1, p.a, p.b], [p.u2, p.b, p.a]]) {
-      const s = get(u); s.n++; s.gf += gf; s.gs += gs;
-      if (gf > gs) { s.v++; s.vt = p.t; } else if (gf < gs) s.d++;
+// Ranking da semana (a partir de 14/12 = RANK_NOVO): Pontos no lugar de Vitórias. Todos começam em 0 e pode negativar.
+// Vitória vale 32 × a chance que o vencedor tinha de perder (conta do Elo, 400 de diferença = 10 para 1); quem perde, perde o mesmo.
+// Contra o mesmo adversário no mesmo dia: 1ª 100%, 2ª 75%, 3ª 50%, depois 25% (mínimo 1). Empate não muda os pontos.
+// Artilheiro: só os gols das 3 primeiras partidas do dia contra o mesmo adversário. Lanterna: igual a antes.
+// Semanas antigas (s < RANK_NOVO): ranking de Vitórias e todos os gols.
+const RANK_NOVO = Date.UTC(2026, 11, 14) + BRT, REPETE = [1, 0.75, 0.5, 0.25];
+function rankings(all, s = 0) {
+  const novo = s >= RANK_NOVO, P = {}, vs = {}, get = u => P[u] || (P[u] = { u, n: 0, v: 0, d: 0, gf: 0, gs: 0, ga: 0, vt: 0, pt: 0, pv: 0 });
+  for (const p of all.filter(p => p && p.q === 'r' && typeof p.t === 'number').sort((a, b) => a.t - b.t)) {
+    const k = Math.floor((p.t - BRT) / DAY) + '|' + [p.u1, p.u2].sort().join('|'), rep = vs[k] = (vs[k] || 0) + 1;
+    const A = get(p.u1), B = get(p.u2);
+    if (novo && p.a !== p.b) {
+      const [w, l] = p.a > p.b ? [A, B] : [B, A], perde = 1 - 1 / (1 + Math.pow(10, (l.pt - w.pt) / 400));
+      const val = Math.max(1, Math.round(32 * perde * REPETE[Math.min(rep, 4) - 1]));
+      w.pt += val; l.pt -= val; w.pv = l.pv = p.t;
     }
-  const L = Object.values(P), sd = s => s.gf - s.gs, top = (f, c) => L.filter(f).sort(c).slice(0, 10);
+    for (const [x, gf, gs] of [[A, p.a, p.b], [B, p.b, p.a]]) {
+      x.n++; x.gf += gf; x.gs += gs; if (!novo || rep <= 3) x.ga += gf;
+      if (gf > gs) { x.v++; x.vt = p.t; } else if (gf < gs) x.d++;
+    }
+  }
+  const L = Object.values(P), sd = x => x.gf - x.gs, top = (f, c) => L.filter(f).sort(c).slice(0, 10);
   return {
-    v: top(s => s.v > 0, (a, b) => b.v - a.v || sd(b) - sd(a) || a.vt - b.vt),
-    g: top(s => s.gf > 0, (a, b) => b.gf - a.gf || a.n - b.n),
-    l: top(s => s.d > 0, (a, b) => b.d - a.d || sd(a) - sd(b)),
+    novo,
+    v: novo ? top(() => true, (a, b) => b.pt - a.pt || sd(b) - sd(a) || a.pv - b.pv) : top(x => x.v > 0, (a, b) => b.v - a.v || sd(b) - sd(a) || a.vt - b.vt),
+    g: top(x => x.ga > 0, (a, b) => b.ga - a.ga || a.n - b.n),
+    l: top(x => x.d > 0, (a, b) => b.d - a.d || sd(a) - sd(b)),
   };
 }
-// as setas só passam pelas semanas que tiveram Ranqueada; a semana atual sempre aparece
 const Rank = {
   back: 0, all: null, weeks: [], memo: {},
   open() { this.back = 0; this.load(); },
@@ -4151,7 +4170,7 @@ const Rank = {
   },
   get(back) {
     if (!Array.isArray(this.all)) return this.all;
-    if (!this.memo[back]) { const [s, e] = weekRange(back), W = this.all.filter(p => p.t >= s && p.t <= e); this.memo[back] = Object.assign(rankings(W), { n: W.length }); }
+    if (!this.memo[back]) { const [s, e] = weekRange(back), W = this.all.filter(p => p.t >= s && p.t <= e); this.memo[back] = Object.assign(rankings(W, s), { n: W.length }); }
     return this.memo[back];
   },
   prev() { return this.weeks.find(w => w > this.back); },
