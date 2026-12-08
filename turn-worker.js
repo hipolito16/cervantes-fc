@@ -104,7 +104,7 @@ async function resultado(req, url, env) {
 // ---------- Pontos da loja ----------
 // Preços: cópia de SHOP_ITEMS do index.html (mudou lá, muda aqui).
 const PRECOS = { 'aura:brilho': 300, 'aura:coracoes': 400, 'aura:chamas': 800, 'aura:raios': 800, 'aura:galaxia': 2000, 'gol:confete': 300, 'gol:baloes': 500, 'gol:fogos': 900, 'gol:raio': 900, 'gol:holofote': 2500, 'pulo:fumaca': 250, 'pulo:estrelas': 400, 'pulo:mola': 400, 'pulo:foguete': 800, 'pulo:asas': 2000, 'chuteira:neon': 250, 'chuteira:chinelo': 300, 'chuteira:fogo': 800, 'chuteira:gelo': 800, 'chuteira:cristal': 1800, 'cabeca:faixa': 200, 'cabeca:festa': 300, 'cabeca:fone': 400, 'cabeca:aureola': 900, 'cabeca:coroa': 2000, 'bola:praia': 300, 'bola:volei': 300, 'bola:arcoiris': 800, 'bola:fogo': 900, 'bola:ouro': 2200, 'provoca:pulinhos': 250, 'provoca:cambalhota': 300, 'provoca:danca': 400, 'provoca:tonto': 500, 'provoca:choro': 900, 'perfil:prata': 200, 'perfil:neon': 300, 'perfil:fogo': 700, 'perfil:arcoiris': 900, 'perfil:diamante': 2000 };
-const BRT = 3 * 3600e3, DAY = 864e5, TETO_DIA = 150, MESMO_RIVAL = 3, LENDARIO = 100;
+const BRT = 3 * 3600e3, DAY = 864e5, TETO_DIA = 150, MESMO_RIVAL = 3, LENDARIO = 150;
 const PREMIO_V = [600, 400, 300, 150, 150, 150, 150, 150, 150, 150], PREMIO_G = [400, 250, 200, 100, 100, 100, 100, 100, 100, 100];
 const diaBR = t => Math.floor((t - BRT) / DAY);
 // início da semana (segunda 00:00 de Brasília) que contém t; igual a weekRange do jogo

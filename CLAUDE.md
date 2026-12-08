@@ -59,7 +59,7 @@ Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 - A loja (`Shop`, `SHOP_ITEMS`) fica sempre no menu. As skins são só visuais e valem para o meu craque. No online, elas viajam junto com o craque (`charPayload` → `sk`), e o outro lado aplica com `Shop.clean`. A bola veste a skin de quem tocou por último.
 - **Pontos:** calculados pelo Worker (`POST /loja`, função `ganhos` em `turn-worker.js`) a partir de `partidas/` (só Ranqueada, desde 04/12, retroativo), `lendario/{uid}/{dia}` e `compras/{uid}/{cat:id}` = `{p, t}`. Só o Worker lê e grava `lendario/` e `compras/` (sem regra no banco = o jogo não acessa). O Worker confere o token lendo `sessoes/{uid}` com o token do jogador.
   - Ranqueada: vitória 30, derrota 10, +2 por gol; teto de 150 por dia; contra o mesmo adversário só as 3 primeiras partidas do dia valem.
-  - Campeonato vencido na Lendária: 100, uma vez por dia (o jogo chama `/loja` com `acao: 'lendario'`; não dá para conferir, partida contra a CPU).
+  - Campeonato vencido na Lendária: 150 (era 100 até a v3.31), uma vez por dia (o jogo chama `/loja` com `acao: 'lendario'`; não dá para conferir, partida contra a CPU).
   - Prêmio das semanas terminadas, top 10: Vitórias 600/400/300/150; Artilheiro 400/250/200/100. Lanterna não ganha.
   - 1x1, 2x2, Jogar vs CPU e 2 jogadores não valem pontos. "Dia" = 00:00–23:59 de Brasília.
 - **Preços:** em `SHOP_ITEMS` e copiados em `PRECOS` no `turn-worker.js`. Mudou um, muda o outro e republica o Worker.

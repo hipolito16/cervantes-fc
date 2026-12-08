@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.31';
+const VERSION = '3.32';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.32', data: '08/12', titulo: 'Prêmio maior na Lendária', itens: ['Vencer o campeonato na Lendária agora vale 150 pontos (antes eram 100), uma vez por dia'] },
   { v: '3.31', data: '08/12', titulo: 'Provar antes de comprar', itens: ['Na loja, toque num item trancado para ver como ele fica no seu craque antes de comprar', 'Gostou? Toque de novo no item ou no botão Comprar', 'Gol e provocação que você está provando também aparecem no Ver no campo'] },
   { v: '3.30', data: '08/12', titulo: 'Pontos e loja', itens: ['A loja agora fica sempre no menu, para todo mundo', 'As skins agora são compradas com pontos: só usa quem comprou', 'Ganhe pontos na Ranqueada: 30 por vitória, 10 por derrota e mais 2 por gol (até 150 por dia)', 'Vencer o campeonato na Lendária vale 100 pontos, uma vez por dia', 'Os 10 primeiros do ranking da semana em Vitórias e Artilheiro ganham pontos', 'Quem jogou Ranqueada desde o começo já recebeu os pontos dessas partidas e o prêmio da semana passada', 'Na loja, toque num item trancado para comprar; o botão Como ganhar pontos explica tudo', 'O ranking ganhou medalhas para o 1º, 2º e 3º lugar'] },
   { v: '3.29', data: '07/12', titulo: 'Ranqueada, 1x1 e 2x2', itens: ['Os tipos de sala agora são Ranqueada, 1x1 (o antigo Amistoso) e 2x2', 'As partidas 2x2 entram no seu histórico', 'Meus números ganhou a aba 2x2', 'O ranking semanal continua só com a Ranqueada'] },
@@ -2929,7 +2930,7 @@ const Menu = {
     text(ctx, 'Contra o mesmo adversário, só as 3 primeiras', L, 246, 13, '#cdd6ff', 'left', o);
     text(ctx, 'partidas do dia valem pontos.', L, 264, 13, '#cdd6ff', 'left', o);
     sec('CAMPEONATO', L, 302);
-    row('Vencer na dificuldade Lendária', '100 pontos', L, 334);
+    row('Vencer na dificuldade Lendária', '150 pontos', L, 334);
     text(ctx, 'Vale 1 vez por dia, com a conta do online.', L, 362, 13, '#cdd6ff', 'left', o);
     text(ctx, '1x1, 2x2, Jogar vs CPU e 2 jogadores não valem pontos.', L, 398, 13, '#cdd6ff', 'left', o);
     text(ctx, 'O dia vai de 00:00 a 23:59, horário de Brasília.', L, 418, 13, '#cdd6ff', 'left', o);
@@ -3370,7 +3371,7 @@ const Menu = {
     drawHead(ctx, c.player, W / 2 - 180, 260, 60, 1, { mood: 'happy' });
     drawHead(ctx, c.player, W / 2 + 180, 260, 60, -1, { mood: 'happy' });
     text(ctx, `${c.player.nome} venceu os 6 adversários!`, W / 2, 370, 24, '#fff', 'center', { lw: 5 });
-    const pm = { ok: Shop.info && Shop.info.lendHoje ? '+100 pontos de hoje garantidos na loja!' : '', erro: 'Não consegui guardar os 100 pontos agora.', login: 'Entre na conta do online para ganhar 100 pontos por dia na Lendária.', enviando: 'Guardando os pontos...' }[c.premio];
+    const pm = { ok: Shop.info && Shop.info.lendHoje ? '+150 pontos de hoje garantidos na loja!' : '', erro: 'Não consegui guardar os 150 pontos agora.', login: 'Entre na conta do online para ganhar 150 pontos por dia na Lendária.', enviando: 'Guardando os pontos...' }[c.premio];
     if (pm) text(ctx, pm, W / 2, 404, 16, c.premio === 'ok' ? '#7dff9a' : '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 800 });
     if (UI.button(ctx, 'Menu', W / 2 - 120, 430, 240, 48) || Input.consume('Escape')) return g.go('main');
   },
