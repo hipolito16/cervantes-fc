@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.29';
+const VERSION = '3.30';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.30', data: '08/12', titulo: 'Pontos e loja', itens: ['A loja agora fica sempre no menu, para todo mundo', 'As skins agora são compradas com pontos: só usa quem comprou', 'Ganhe pontos na Ranqueada: 30 por vitória, 10 por derrota e mais 2 por gol (até 150 por dia)', 'Vencer o campeonato na Lendária vale 100 pontos, uma vez por dia', 'Os 10 primeiros do ranking da semana em Vitórias e Artilheiro ganham pontos', 'Quem jogou Ranqueada desde o começo já recebeu os pontos dessas partidas e o prêmio da semana passada', 'Na loja, toque num item trancado para comprar; o botão Como ganhar pontos explica tudo', 'O ranking ganhou medalhas para o 1º, 2º e 3º lugar'] },
   { v: '3.29', data: '07/12', titulo: 'Ranqueada, 1x1 e 2x2', itens: ['Os tipos de sala agora são Ranqueada, 1x1 (o antigo Amistoso) e 2x2', 'As partidas 2x2 entram no seu histórico', 'Meus números ganhou a aba 2x2', 'O ranking semanal continua só com a Ranqueada'] },
   { v: '3.28', data: '07/12', titulo: '2x2 no online', itens: ['Nova sala 2x2: duas duplas, 4 pessoas, cada uma no seu computador', 'Na criação da sala escolha o tipo 2x2; na sala, cada um pode trocar de lado enquanto houver vaga', 'A partida começa quando tiver 2 de cada lado', 'Uma setinha amarela mostra qual é o seu craque', 'O replay volta quando os 4 apertarem um comando ou depois de 30 segundos', 'Se alguém sair no meio, a partida acaba por W.O.', 'O 2x2 ainda não conta para o ranking'] },
   { v: '3.27', data: '07/12', titulo: 'Regras iguais para todos', itens: ['Toda partida agora vai até 7 gols, com poderes e sem bola maluca', 'Não existe mais tela para mudar as regras; contra a CPU você só escolhe a dificuldade', 'O campeonato continua do mesmo jeito', 'No online, Ranqueada e Amistoso têm as mesmas regras: só a Ranqueada vale para o ranking'] },
@@ -2077,13 +2078,8 @@ function drawShadow(ctx, x, height, w) {
 // =====================================================================
 //  Loja de skins (só visual: nenhuma skin muda a física)
 //  Cada categoria tem um espaço; o item usado fica salvo neste navegador.
-//  LOJA_TESTE = true libera tudo para testar (os pontos ainda não existem: saldo 0).
+//  Pontos e compras ficam no Worker (/loja): ele calcula o saldo a partir das partidas e grava as compras.
 // =====================================================================
-// A loja só aparece no localhost (para testar) e na semana livre, com tudo liberado nos dois casos.
-const LOJA_LOCAL = (() => { try { return /^(localhost|127.0.0.1)$/.test(String(location.hostname)); } catch (e) { return false; } })();
-const LOJA_LIVRE = Date.now() < Date.parse('2026-12-14T03:00:00Z'); // semana livre: de 07/12 até domingo 13/12 às 23:59 (Brasília)
-const LOJA_VISIVEL = LOJA_LOCAL || LOJA_LIVRE;
-const LOJA_TESTE = LOJA_VISIVEL;
 const SHOP_CATS = [
   { id: 'aura', nome: 'Auras' },
   { id: 'gol', nome: 'Comemoração' },
@@ -2141,10 +2137,26 @@ const Shop = {
   pontos: 0, eq: {}, owned: {},
   load() {
     try { const d = JSON.parse(localStorage.getItem('cabecudos_loja_v1') || 'null'); if (d) { this.eq = d.eq || {}; this.owned = d.owned || {}; } } catch (e) { /* sem storage */ }
-    for (const k in this.eq) { const it = SHOP_ITEMS.find(it => it.cat === k && it.id === this.eq[k]); if (!it || !this.has(it)) delete this.eq[k]; } // item que saiu da loja ou acabou a semana livre
+    for (const k in this.eq) { const it = SHOP_ITEMS.find(it => it.cat === k && it.id === this.eq[k]); if (!it || !this.has(it)) delete this.eq[k]; } // item que saiu da loja ou que não foi comprado
   },
   save() { try { localStorage.setItem('cabecudos_loja_v1', JSON.stringify({ eq: this.eq, owned: this.owned })); } catch (e) { /* sem storage */ } },
-  has(it) { return LOJA_TESTE || !!this.owned[it.cat + ':' + it.id]; },
+  has(it) { return !!this.owned[it.cat + ':' + it.id]; },
+  // saldo, compra e prêmio do Lendário (o Worker confere tudo); info = resposta mais recente
+  info: null, busy: '', erro: '',
+  async sync(acao = 'saldo', extra) {
+    if (!Account.ok()) { this.info = null; return null; }
+    this.busy = acao; this.erro = '';
+    try {
+      const r = await fetchT(LOJA_URL, { method: 'POST', body: JSON.stringify(Object.assign({ acao, token: await FB.auth() }, extra)) }, 15000);
+      const d = await r.json();
+      if (!r.ok || typeof d.pontos !== 'number') throw d;
+      this.info = d; this.pontos = d.pontos; this.owned = {};
+      for (const k of d.itens || []) this.owned[k] = true;
+      for (const k in this.eq) { const it = SHOP_ITEMS.find(it => it.cat === k && it.id === this.eq[k]); if (!it || !this.has(it)) delete this.eq[k]; }
+      this.save(); this.erro = d.erro || '';
+      return d;
+    } catch (e) { this.erro = 'falha'; return null; } finally { this.busy = ''; }
+  },
   using(it) { return this.eq[it.cat] === it.id; },
   toggle(it) { if (!this.has(it)) return; if (this.using(it)) delete this.eq[it.cat]; else this.eq[it.cat] = it.id; this.save(); },
   titulo() { return ''; },
@@ -2803,7 +2815,7 @@ const Menu = {
     if (UI.button(ctx, me ? '' : 'Perfil', 22, H - 58, 200, 38, { size: 17, color: '#2a7fb8' })) { Account.next = ''; return g.go('perfil'); }
     if (me) { drawAvatar(ctx, me, 44, H - 39, 13); drawProfileFrame(ctx, Shop.moldura(), 44, H - 39, 13, g.time); text(ctx, me.n, 64, H - 38, 15, '#fff', 'left', { lw: 3, font: FONT_UI, weight: 800, maxWidth: 148 }); }
     if (Shop.titulo()) text(ctx, Shop.titulo(), 122, H - 68, 14, '#ffd60a', 'center', { lw: 3, font: FONT_UI, weight: 800 });
-    if (LOJA_VISIVEL && UI.button(ctx, 'Loja', 236, H - 58, 150, 38, { size: 17, color: '#c98a00' })) { Menu.lojaShow = 0; return g.go('loja'); }
+    if (UI.button(ctx, 'Loja', 236, H - 58, 150, 38, { size: 17, color: '#c98a00' })) { Menu.lojaShow = 0; return g.go('loja'); }
     if (g.seenVersion !== VERSION) {
       ctx.save(); ctx.translate(W - 30, H - 60); ctx.rotate(0.18 + Math.sin(g.time * 4) * 0.05);
       roundRect(ctx, -24, -11, 48, 22, 8); ctx.fillStyle = '#ff595e'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = OUTLINE; ctx.stroke();
@@ -2821,8 +2833,8 @@ const Menu = {
     this.bg(ctx, 0.66); UI.begin();
     this.title(ctx, 'LOJA', 50, 44);
     roundRect(ctx, W - 214, 28, 184, 40, 14); ctx.fillStyle = '#20263a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OUTLINE; ctx.stroke();
-    text(ctx, Shop.pontos + ' pontos', W - 122, 49, 20, '#ffd60a', 'center', { lw: 4 });
-    if (LOJA_TESTE) text(ctx, LOJA_LOCAL ? 'Teste: tudo liberado' : 'Semana livre até 13/12', W - 122, 80, 13, '#7dff9a', 'center', { lw: 3, font: FONT_UI, weight: 800 });
+    text(ctx, !Account.ok() ? 'Sem conta' : Shop.info ? Shop.pontos + ' pontos' : '...', W - 122, 49, 20, '#ffd60a', 'center', { lw: 4 });
+    if (this.lojaBuy) return this.lojaComprar(ctx);
     const cat = this.lojaCat || 'aura';
     SHOP_CATS.forEach((c, i) => {
       const x = 30 + (i % 4) * 226, y = 96 + Math.floor(i / 4) * 44;
@@ -2830,11 +2842,11 @@ const Menu = {
     });
     SHOP_ITEMS.filter(it => it.cat === cat).forEach((it, i) => {
       const x = 30, y = 196 + i * 52, w = 440, h = 44, foc = UI.focus === UI.count, on = Shop.using(it), rr = SHOP_RARITY[it.rar];
-      if (UI.button(ctx, '', x, y, w, h, { color: on ? '#2a9d8f' : undefined })) Shop.toggle(it);
+      if (UI.button(ctx, '', x, y, w, h, { color: on ? '#2a9d8f' : undefined })) { if (Shop.has(it)) Shop.toggle(it); else { this.lojaBuy = it; Shop.erro = ''; } }
       const ly = y + h / 2 + (foc ? -1 : 1), col = foc ? OUTLINE : '#fff';
       ctx.beginPath(); ctx.arc(x + 20, ly, 7, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
       text(ctx, it.nome, x + 36, ly, 17, col, 'left', { lw: foc ? 0 : 3, stroke: !foc, maxWidth: 250 });
-      text(ctx, on ? '✔ usando' : LOJA_LIVRE && !LOJA_LOCAL ? 'grátis' : Shop.has(it) ? it.preco + ' pts' : '🔒 ' + it.preco, x + w - 16, ly, 15, foc ? OUTLINE : on ? '#ffffff' : '#ffd60a', 'right', { lw: 3, stroke: !foc, font: FONT_UI, weight: 800 });
+      text(ctx, on ? '✔ usando' : Shop.has(it) ? 'comprado' : '🔒 ' + it.preco, x + w - 16, ly, 15, foc ? OUTLINE : on ? '#ffffff' : '#ffd60a', 'right', { lw: 3, stroke: !foc, font: FONT_UI, weight: 800 });
     });
     Object.values(SHOP_RARITY).forEach((rr, i) => {
       const x = 60 + i * 130; ctx.beginPath(); ctx.arc(x, 466, 6, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
@@ -2864,6 +2876,71 @@ const Menu = {
     if (d) { const i = all.indexOf(this.lojaChar); this.lojaChar = all[(i + d + all.length) % all.length]; }
     if (UI.button(ctx, 'Voltar', 30, H - 58, 200, 42) || Input.consume('Escape')) { SkinFx.prev.length = 0; return g.go('main'); }
     if ((cat === 'gol' || cat === 'provoca') && UI.button(ctx, 'Ver no campo', 250, H - 58, 220, 42, { color: '#2a7fb8' })) this.lojaStart();
+    if (UI.button(ctx, 'Como ganhar pontos', W - 290, H - 58, 260, 42, { size: 17, color: '#c98a00' })) return g.go('pontos');
+  },
+  // confirmação de compra de um item trancado
+  lojaComprar(ctx) {
+    const g = this.g, it = this.lojaBuy, cx = W / 2, falta = it.preco - Shop.pontos, o = { lw: 3, font: FONT_UI, weight: 700, maxWidth: 520 };
+    drawPanel(ctx, cx - 290, 150, 580, 250);
+    text(ctx, it.nome, cx, 190, 26, SHOP_RARITY[it.rar].cor, 'center', { lw: 5 });
+    text(ctx, it.preco + ' pontos', cx, 226, 20, '#ffd60a', 'center', { lw: 4 });
+    const fechar = () => { this.lojaBuy = null; };
+    if (Shop.busy) { text(ctx, 'Comprando...', cx, 290, 18, '#fff', 'center', o); return; }
+    const msg = Shop.erro === 'falha' ? 'Não deu certo agora. Tente de novo.' : Shop.erro === 'tente' ? 'Tente de novo.' : '';
+    if (msg) text(ctx, msg, cx, 262, 15, '#ffb3b3', 'center', o);
+    if (!Account.ok()) {
+      text(ctx, 'Entre na sua conta do online para ganhar pontos e comprar.', cx, 290, 16, '#cdd6ff', 'center', o);
+      if (UI.button(ctx, 'Entrar', cx - 250, 330, 240, 46, { size: 18, color: '#2a9d8f' })) { fechar(); return g.go('perfil'); }
+    } else if (!Shop.info) {
+      text(ctx, 'Carregando os seus pontos...', cx, 290, 16, '#cdd6ff', 'center', o);
+      if (Shop.erro && UI.button(ctx, 'Tentar de novo', cx - 250, 330, 240, 46, { size: 18 })) Shop.sync();
+    } else if (falta > 0) {
+      text(ctx, `Faltam ${falta} pontos (você tem ${Shop.pontos}).`, cx, 290, 17, '#cdd6ff', 'center', o);
+      if (UI.button(ctx, 'Como ganhar pontos', cx - 250, 330, 240, 46, { size: 17, color: '#c98a00' })) { fechar(); return g.go('pontos'); }
+    } else {
+      text(ctx, `Fica com ${Shop.pontos - it.preco} pontos depois da compra.`, cx, 290, 17, '#cdd6ff', 'center', o);
+      if (UI.button(ctx, 'Comprar', cx - 250, 330, 240, 46, { size: 19, color: '#2a9d8f' })) Shop.sync('comprar', { cat: it.cat, id: it.id }).then(d => { if (d && Shop.has(it)) { if (!Shop.using(it)) Shop.toggle(it); this.lojaBuy = null; AudioManager.play('menu_click'); } });
+    }
+    if (UI.button(ctx, 'Voltar', cx + 10, 330, 240, 46, { size: 18 }) || Input.consume('Escape')) fechar();
+  },
+
+  // como ganhar pontos (a mesma conta que o Worker faz)
+  pontos(ctx) {
+    const g = this.g, cx = W / 2, o = { lw: 3, font: FONT_UI, weight: 700 }, inf = Shop.info;
+    this.bg(ctx, 0.62); UI.begin();
+    this.title(ctx, 'COMO GANHAR PONTOS', 44, 38);
+    drawPanel(ctx, cx - 460, 76, 920, 408);
+    const sec = (t, x, y) => text(ctx, t, x, y, 17, '#ffd60a', 'left', { lw: 4 });
+    const row = (t, v, x, y, w = 400) => { text(ctx, t, x, y, 15, '#fff', 'left', Object.assign({ maxWidth: w - 90 }, o)); text(ctx, v, x + w, y, 15, '#7dff9a', 'right', o); };
+    const L = cx - 430, R = cx + 30;
+    sec('RANQUEADA (online)', L, 104);
+    row('Vitória', '30 pontos', L, 136); row('Derrota', '10 pontos', L, 164); row('Cada gol feito', '+2 pontos', L, 192);
+    text(ctx, 'Até 150 pontos por dia na Ranqueada.', L, 224, 13, '#cdd6ff', 'left', o);
+    text(ctx, 'Contra o mesmo adversário, só as 3 primeiras', L, 246, 13, '#cdd6ff', 'left', o);
+    text(ctx, 'partidas do dia valem pontos.', L, 264, 13, '#cdd6ff', 'left', o);
+    sec('CAMPEONATO', L, 302);
+    row('Vencer na dificuldade Lendária', '100 pontos', L, 334);
+    text(ctx, 'Vale 1 vez por dia, com a conta do online.', L, 362, 13, '#cdd6ff', 'left', o);
+    text(ctx, '1x1, 2x2, Jogar vs CPU e 2 jogadores não valem pontos.', L, 398, 13, '#cdd6ff', 'left', o);
+    text(ctx, 'O dia vai de 00:00 a 23:59, horário de Brasília.', L, 418, 13, '#cdd6ff', 'left', o);
+    sec('RANKING DA SEMANA (Ranqueada)', R, 104);
+    text(ctx, 'Vitórias', R + 250, 136, 14, '#ffd60a', 'center', o); text(ctx, 'Artilheiro', R + 360, 136, 14, '#ffd60a', 'center', o);
+    [['1º', 600, 400], ['2º', 400, 250], ['3º', 300, 200], ['4º ao 10º', 150, 100]].forEach(([pos, v, a], i) => {
+      const y = 168 + i * 32;
+      if (i < 3) drawMedal(ctx, R + 14, y, i); else text(ctx, pos, R, y, 15, '#fff', 'left', o);
+      if (i < 3) text(ctx, pos + ' lugar', R + 34, y, 15, '#fff', 'left', o);
+      text(ctx, String(v), R + 250, y, 15, '#7dff9a', 'center', o); text(ctx, String(a), R + 360, y, 15, '#7dff9a', 'center', o);
+    });
+    text(ctx, 'Os prêmios entram quando a semana acaba (domingo 23:59).', R, 302, 13, '#cdd6ff', 'left', o);
+    sec('SEUS PONTOS', R, 340);
+    if (!Account.ok()) text(ctx, 'Entre na sua conta do online para ganhar pontos.', R, 372, 14, '#cdd6ff', 'left', o);
+    else if (!inf) text(ctx, Shop.busy ? 'Carregando...' : 'Não consegui carregar agora.', R, 372, 14, '#cdd6ff', 'left', o);
+    else {
+      row('Para gastar', inf.pontos + ' pontos', R, 372);
+      row('Ranqueada hoje', inf.hoje + ' de 150', R, 398);
+      row('Campeonato Lendário hoje', inf.lendHoje ? 'feito' : 'ainda não', R, 424);
+    }
+    if (UI.button(ctx, 'Voltar', cx - 120, 492, 240, 40, { size: 17 }) || Input.consume('Escape')) return g.go(this.pontosVolta || 'loja');
   },
   // jogador de mentira da prévia: anda de um lado para o outro
   lojaFake(t, x) {
@@ -2995,7 +3072,8 @@ const Menu = {
     if (prev !== undefined && (UI.button(ctx, '◀', cx - 220, 71, 50, 34, { size: 16 }) || Input.consume('ArrowLeft'))) R.back = prev;
     if (R.back > 0 && (UI.button(ctx, '▶', cx + 170, 71, 50, 34, { size: 16 }) || Input.consume('ArrowRight'))) R.back = R.next();
     drawPanel(ctx, cx - 460, 114, 920, 370);
-    if (UI.button(ctx, 'Voltar', cx - 120, 492, 240, 40, { size: 17 }) || Input.consume('Escape')) return g.go('online');
+    if (UI.button(ctx, 'Voltar', cx - 250, 492, 240, 40, { size: 17 }) || Input.consume('Escape')) return g.go('online');
+    if (UI.button(ctx, 'Como ganhar pontos', cx + 10, 492, 240, 40, { size: 16, color: '#c98a00' })) { this.pontosVolta = 'ranking'; return g.go('pontos'); }
     const note = (t, y, c) => text(ctx, t, cx, y, 17, c, 'center', { lw: 3, font: FONT_UI, weight: 700 });
     if (data === null) { ctx.save(); ctx.globalAlpha = 0.55 + 0.4 * Math.sin(g.time * 4); note('Carregando...', 290, '#fff'); ctx.restore(); return; }
     if (data === 'erro') { note('Não consegui carregar o ranking agora.', 270, '#ffb3b3'); if (UI.button(ctx, 'Tentar de novo', cx - 120, 300, 240, 42)) R.load(); return; }
@@ -3008,8 +3086,10 @@ const Menu = {
       if (!L.length) text(ctx, 'Ninguém ainda.', x + 140, 180, 14, '#cdd6ff', 'center', o);
       L.forEach((p, i) => {
         const y = 166 + i * 31, me = Account.user && p.u === Account.user.uid, pr = Account.peek(p.u);
+        const pod = i < 3 && c < 2; // medalha só em Vitórias e Artilheiro (a lanterna não é prêmio)
+        if (pod) { ctx.fillStyle = ['rgba(255,214,10,0.16)', 'rgba(227,232,240,0.12)', 'rgba(224,148,86,0.13)'][i]; ctx.fillRect(x, y - 13, 280, 27); }
         if (me) { ctx.fillStyle = 'rgba(125,255,154,0.14)'; ctx.fillRect(x, y - 13, 280, 27); }
-        text(ctx, (i + 1) + 'º', x + 22, y, 14, '#fff', 'center', o);
+        if (pod) drawMedal(ctx, x + 22, y, i); else text(ctx, (i + 1) + 'º', x + 22, y, 14, '#fff', 'center', o);
         drawAvatar(ctx, pr, x + 54, y, 11);
         text(ctx, pr ? pr.n : '...', x + 72, y, 14, me ? '#7dff9a' : '#fff', 'left', Object.assign({ maxWidth: 120 }, o));
         text(ctx, String(val(p)), x + 272, y, 14, '#ffd60a', 'right', o);
@@ -3278,6 +3358,8 @@ const Menu = {
     drawHead(ctx, c.player, W / 2 - 180, 260, 60, 1, { mood: 'happy' });
     drawHead(ctx, c.player, W / 2 + 180, 260, 60, -1, { mood: 'happy' });
     text(ctx, `${c.player.nome} venceu os 6 adversários!`, W / 2, 370, 24, '#fff', 'center', { lw: 5 });
+    const pm = { ok: Shop.info && Shop.info.lendHoje ? '+100 pontos de hoje garantidos na loja!' : '', erro: 'Não consegui guardar os 100 pontos agora.', login: 'Entre na conta do online para ganhar 100 pontos por dia na Lendária.', enviando: 'Guardando os pontos...' }[c.premio];
+    if (pm) text(ctx, pm, W / 2, 404, 16, c.premio === 'ok' ? '#7dff9a' : '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 800 });
     if (UI.button(ctx, 'Menu', W / 2 - 120, 430, 240, 48) || Input.consume('Escape')) return g.go('main');
   },
 
@@ -3932,6 +4014,16 @@ function pickPhoto() {
 }
 // foto redonda do jogador; sem foto, a inicial do nome num círculo
 const AVATAR_IMGS = {};
+// medalha de ouro, prata e bronze para o 1º, 2º e 3º do ranking
+function drawMedal(ctx, x, y, i) {
+  const c = [['#ffd60a', '#b8860b'], ['#e3e8f0', '#8c96a8'], ['#e09456', '#8a4b1c']][i];
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE;
+  for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + d * 4, y - 6); ctx.lineTo(x + d * 10, y - 16); ctx.lineTo(x + d * 3, y - 16); ctx.lineTo(x - d * 2, y - 6); ctx.closePath(); ctx.fillStyle = d < 0 ? '#e63946' : '#2a7fb8'; ctx.fill(); ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(x, y + 1, 11.5, 0, TAU); ctx.fillStyle = c[0]; ctx.fill(); ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y + 1, 8, 0, TAU); ctx.strokeStyle = c[1]; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+  text(ctx, String(i + 1), x, y + 2, 12, '#3a2a00', 'center', { lw: 0, stroke: false, font: FONT_UI, weight: 900 });
+}
 function drawAvatar(ctx, prof, x, y, r) {
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = '#3d4fa8'; ctx.fill();
@@ -4065,6 +4157,7 @@ const cleanName = (v, max = 20) => String(v || '').replace(/[\u0000-\u001f\u007f
 // Servidores de conexão: STUN acha o caminho direto; o TURN da Cloudflare é a ponte quando o direto falha
 // (4G, Wi-Fi de empresa). A senha do TURN vem do Worker "cervantes-turn" (turn-worker.js) e vale 2 h.
 const TURN_URL = 'https://cervantes-turn.hipolitohenriques1996.workers.dev/';
+const LOJA_URL = FB_EMU ? 'http://127.0.0.1:8787/loja' : TURN_URL + 'loja'; // no localhost: Worker rodando no Node para testar
 const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
 const Ice = {
   list: null, t: 0,
@@ -4703,7 +4796,7 @@ class Game {
     this.go('novidades');
   }
   go(screen) {
-    this.screen = screen; UI.reset(); Input.wheel = 0;
+    const prev = this.screen; this.screen = screen; UI.reset(); Input.wheel = 0;
     if (screen !== 'match') { Narrator.stop(); this.stopReplay(); Net.rb = null; Net.menuOpen = false; }
     if (screen !== 'match') {
       AudioManager.playMusic('music_menu'); AudioManager.stop('crowd_loop');
@@ -4712,6 +4805,8 @@ class Game {
       if (screen === 'main' && Net.sala) Net.leave();
       if (screen === 'online') Net.ensureServer();
       if (screen === 'perfil') { Account.init(); Account.err = ''; }
+      if ((screen === 'loja' && prev !== 'pontos') || (screen === 'pontos' && prev !== 'loja')) Shop.sync();
+      if (screen === 'loja') this.pontosVolta = 'loja';
     }
   }
   rulesFromOptions() {
@@ -4950,7 +5045,7 @@ class Game {
     if (wp.skin && wp.skin.provoca === 'danca') wp.dance = true;
     if (m.mode === 'online') m.endFrame = Net.rb.cur; else this.endFx();
     if (m.mode === 'champ') { const c = this.champ; c.results[c.round] = { won: humanWon, a: m.scoreL, b: m.scoreR }; if (humanWon) c.round++; else c.over = true; } // é preciso vencer as 6 seguidas
-    if (m.mode === 'champ' && humanWon && this.champ.round >= 6) this.excite = 1;
+    if (m.mode === 'champ' && humanWon && this.champ.round >= 6) { this.excite = 1; this.champ.premio = this.champ.diff === 3 ? (Account.ok() ? Shop.sync('lendario').then(d => { this.champ.premio = d ? 'ok' : 'erro'; }) && 'enviando' : 'login') : ''; }
   }
   endFx() {
     const m = this.match, wp = m.winner === 'left' ? this.p1 : this.p2;
@@ -5259,6 +5354,7 @@ class Game {
       case 'online': Menu.online(ctx); break;
       case 'perfil': Menu.perfil(ctx); break;
       case 'loja': Menu.loja(ctx); break;
+      case 'pontos': Menu.pontos(ctx); break;
       case 'numeros': Menu.numeros(ctx); break;
       case 'ranking': Menu.ranking(ctx); break;
       case 'champion': Menu.champion(ctx); break;

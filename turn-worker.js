@@ -9,6 +9,9 @@
 //   FIREBASE_SA           (secreto) JSON inteiro da conta de serviço do Firebase (Contas de serviço → Gerar nova chave)
 //   COTA                  (KV)      contador de senhas do TURN por mês e resultados do Discord (chaves d:<nonce>)
 //   LIMITE                (texto, opcional) máximo de senhas do TURN por mês; padrão 3000
+// 3) POST /loja     pontos da loja de skins: { token, acao: 'saldo' | 'comprar' | 'lendario', cat, id }.
+//                   O saldo é calculado aqui a partir de partidas/ (só Ranqueada), lendario/{uid} e compras/{uid};
+//                   só o Worker grava lendario/ e compras/ (as regras do banco não deixam o jogo ler nem gravar).
 // Nenhum segredo vai para o repositório.
 const ORIGENS = ['https://hipolito16.github.io'];
 const TURN_KEY_ID = 'eb5d1987b6ee7bcfc72d7c6194448f99'; // id público do app TURN (não é segredo)
@@ -22,6 +25,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/discord') return discord(url, env);
     if (url.pathname === '/discord/resultado') return resultado(req, url, env);
+    if (url.pathname === '/loja') return loja(req, env);
     return turn(req, env);
   },
 };
@@ -96,6 +100,92 @@ async function resultado(req, url, env) {
   if (!v) return new Response(null, { status: 204, headers: cors });
   await env.COTA.delete('d:' + n);
   return new Response(v, { headers: { ...cors, 'Content-Type': 'application/json' } });
+}
+// ---------- Pontos da loja ----------
+// Preços: cópia de SHOP_ITEMS do index.html (mudou lá, muda aqui).
+const PRECOS = { 'aura:brilho': 300, 'aura:coracoes': 400, 'aura:chamas': 800, 'aura:raios': 800, 'aura:galaxia': 2000, 'gol:confete': 300, 'gol:baloes': 500, 'gol:fogos': 900, 'gol:raio': 900, 'gol:holofote': 2500, 'pulo:fumaca': 250, 'pulo:estrelas': 400, 'pulo:mola': 400, 'pulo:foguete': 800, 'pulo:asas': 2000, 'chuteira:neon': 250, 'chuteira:chinelo': 300, 'chuteira:fogo': 800, 'chuteira:gelo': 800, 'chuteira:cristal': 1800, 'cabeca:faixa': 200, 'cabeca:festa': 300, 'cabeca:fone': 400, 'cabeca:aureola': 900, 'cabeca:coroa': 2000, 'bola:praia': 300, 'bola:volei': 300, 'bola:arcoiris': 800, 'bola:fogo': 900, 'bola:ouro': 2200, 'provoca:pulinhos': 250, 'provoca:cambalhota': 300, 'provoca:danca': 400, 'provoca:tonto': 500, 'provoca:choro': 900, 'perfil:prata': 200, 'perfil:neon': 300, 'perfil:fogo': 700, 'perfil:arcoiris': 900, 'perfil:diamante': 2000 };
+const BRT = 3 * 3600e3, DAY = 864e5, TETO_DIA = 150, MESMO_RIVAL = 3, LENDARIO = 100;
+const PREMIO_V = [600, 400, 300, 150, 150, 150, 150, 150, 150, 150], PREMIO_G = [400, 250, 200, 100, 100, 100, 100, 100, 100, 100];
+const diaBR = t => Math.floor((t - BRT) / DAY);
+// início da semana (segunda 00:00 de Brasília) que contém t; igual a weekRange do jogo
+function semanaIni(t) {
+  const d = new Date(t - BRT), day = (d.getUTCDay() + 6) % 7;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day) + BRT;
+}
+// igual a rankings() do jogo (vitórias e artilheiro)
+function rankings(all) {
+  const P = {}, get = u => P[u] || (P[u] = { u, n: 0, v: 0, d: 0, gf: 0, gs: 0, vt: 0 });
+  for (const p of all.slice().sort((a, b) => a.t - b.t))
+    for (const [u, gf, gs] of [[p.u1, p.a, p.b], [p.u2, p.b, p.a]]) {
+      const s = get(u); s.n++; s.gf += gf; s.gs += gs;
+      if (gf > gs) { s.v++; s.vt = p.t; } else if (gf < gs) s.d++;
+    }
+  const L = Object.values(P), sd = s => s.gf - s.gs, top = (f, c) => L.filter(f).sort(c).slice(0, 10);
+  return { v: top(s => s.v > 0, (a, b) => b.v - a.v || sd(b) - sd(a) || a.vt - b.vt), g: top(s => s.gf > 0, (a, b) => b.gf - a.gf || a.n - b.n) };
+}
+// pontos ganhos: Ranqueada (vitória 30, derrota 10, +2 por gol; até 150 por dia; só as 3 primeiras contra o mesmo rival no dia),
+// prêmios das semanas já terminadas (top 10 de Vitórias e Artilheiro) e 100 por dia com campeonato Lendário vencido
+function ganhos(partidas, lend, uid, now) {
+  const R = partidas.filter(p => p && p.q === 'r' && typeof p.t === 'number' && typeof p.a === 'number' && typeof p.b === 'number').sort((a, b) => a.t - b.t);
+  const dia = {}, vs = {}, semanas = {};
+  let ranq = 0, sem = 0;
+  for (const p of R) {
+    const s = semanaIni(p.t); if (s + 7 * DAY <= now) (semanas[s] = semanas[s] || []).push(p);
+    if (p.u1 !== uid && p.u2 !== uid) continue;
+    const l = p.u1 === uid, gf = l ? p.a : p.b, gs = l ? p.b : p.a, d = diaBR(p.t), k = d + '|' + (l ? p.u2 : p.u1);
+    if ((vs[k] = (vs[k] || 0) + 1) > MESMO_RIVAL) continue;
+    const add = Math.min((gf > gs ? 30 : 10) + 2 * gf, TETO_DIA - (dia[d] || 0));
+    if (add > 0) { dia[d] = (dia[d] || 0) + add; ranq += add; }
+  }
+  for (const s in semanas) {
+    const r = rankings(semanas[s]);
+    r.v.forEach((x, i) => { if (x.u === uid) sem += PREMIO_V[i]; });
+    r.g.forEach((x, i) => { if (x.u === uid) sem += PREMIO_G[i]; });
+  }
+  const dias = Object.keys(lend && typeof lend === 'object' ? lend : {}), hoje = diaBR(now);
+  return { ranq, sem, lend: dias.length * LENDARIO, ganho: ranq + sem + dias.length * LENDARIO, hoje: dia[hoje] || 0, lendHoje: dias.includes(String(hoje)) };
+}
+async function loja(req, env) {
+  const origin = req.headers.get('Origin') || '', ok = origemOk(origin);
+  const cors = { 'Access-Control-Allow-Origin': ok ? origin : 'null', Vary: 'Origin', 'Cache-Control': 'no-store' };
+  const resp = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+  if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+  if (!ok || req.method !== 'POST') return resp({ erro: 'origem' }, 403);
+  try {
+    const b = await req.json(), token = String(b.token || '');
+    const base = env.DB_URL || DB, ns = env.DB_NS || '';
+    // quem é: o uid do token, confirmado pelo próprio banco (sessoes/{uid} só abre para o dono)
+    let uid = '';
+    try { uid = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; } catch (e) { /* token ruim */ }
+    if (typeof uid !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/.test(uid)) return resp({ erro: 'login' }, 401);
+    const eu = await fetch(`${base}/sessoes/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(token)}${ns}`);
+    if (!eu.ok) return resp({ erro: 'login' }, 401);
+    const adm = env.TEST_ADMIN || await adminToken(JSON.parse(env.FIREBASE_SA));
+    const db = (path, opt) => fetch(`${base}/${path}.json?access_token=${adm}${ns}`, opt);
+    const now = Date.now(), me = encodeURIComponent(uid);
+    if (b.acao === 'lendario') { const w = await db(`lendario/${me}/${diaBR(now)}`, { method: 'PUT', body: JSON.stringify(now) }); if (!w.ok) throw 0; }
+    // shortcut: baixa todas as partidas a cada pedido; se ficar pesado, guardar o total de cada jogador
+    const [P, L, rc] = await Promise.all([db('partidas').then(r => r.json()), db('lendario/' + me).then(r => r.json()), db('compras/' + me, { headers: { 'X-Firebase-ETag': 'true' } })]);
+    let C = (await rc.json()) || {}, erro = '';
+    const g = ganhos(Object.values(P || {}), L, uid, now);
+    let gasto = Object.values(C).reduce((s, c) => s + (Number(c && c.p) || 0), 0);
+    if (b.acao === 'comprar') {
+      const k = String(b.cat) + ':' + String(b.id), preco = PRECOS[k];
+      if (!preco) erro = 'item';
+      else if (!C[k]) {
+        if (g.ganho - gasto < preco) erro = 'saldo';
+        else {
+          // grava só se compras/ não mudou desde a leitura (duas compras ao mesmo tempo não gastam o mesmo ponto)
+          const C2 = Object.assign({}, C, { [k]: { p: preco, t: now } });
+          const w = await db('compras/' + me, { method: 'PUT', headers: { 'if-match': rc.headers.get('ETag') || '' }, body: JSON.stringify(C2) });
+          if (w.status === 412) erro = 'tente';
+          else if (!w.ok) throw 0;
+          else { C = C2; gasto += preco; }
+        }
+      }
+    }
+    return resp(Object.assign({ pontos: g.ganho - gasto, gasto, itens: Object.keys(C), erro }, g));
+  } catch (e) { return resp({ erro: 'falha' }, 500); }
 }
 // token de administrador do banco (a conta de serviço passa por cima das regras)
 async function adminToken(sa) {

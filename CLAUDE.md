@@ -55,11 +55,18 @@ Desde a v3.27 não há tela de regras: toda partida (CPU, 2 jogadores e online) 
 ## Campo
 Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 
-## Loja de skins (escondida)
-- Desde a v3.22 a loja (`Shop`, `SHOP_ITEMS`) está no código, mas só aparece no localhost (`LOJA_VISIVEL`), com tudo liberado para testar. Os jogadores ainda não veem nada, e não existe jeito de ganhar pontos.
-- As skins são só visuais e valem para o meu craque. No online, elas viajam junto com o craque (`charPayload` → `sk`), e o outro lado aplica com `Shop.clean`. A bola veste a skin de quem tocou por último.
-- Nada da loja entra em Novidades enquanto ela estiver escondida.
-- **Semana livre (07/12 a 13/12/2026):** `LOJA_LIVRE` mostra a loja para todos, com tudo grátis, até domingo 13/12 às 23:59 (Brasília). Enviada sem subir a versão, a pedido do usuário. Depois disso a loja some sozinha e as skins usadas deixam de valer ao abrir o jogo (`Shop.load`).
+## Loja de skins e pontos (desde a v3.30)
+- A loja (`Shop`, `SHOP_ITEMS`) fica sempre no menu. As skins são só visuais e valem para o meu craque. No online, elas viajam junto com o craque (`charPayload` → `sk`), e o outro lado aplica com `Shop.clean`. A bola veste a skin de quem tocou por último.
+- **Pontos:** calculados pelo Worker (`POST /loja`, função `ganhos` em `turn-worker.js`) a partir de `partidas/` (só Ranqueada, desde 04/12, retroativo), `lendario/{uid}/{dia}` e `compras/{uid}/{cat:id}` = `{p, t}`. Só o Worker lê e grava `lendario/` e `compras/` (sem regra no banco = o jogo não acessa). O Worker confere o token lendo `sessoes/{uid}` com o token do jogador.
+  - Ranqueada: vitória 30, derrota 10, +2 por gol; teto de 150 por dia; contra o mesmo adversário só as 3 primeiras partidas do dia valem.
+  - Campeonato vencido na Lendária: 100, uma vez por dia (o jogo chama `/loja` com `acao: 'lendario'`; não dá para conferir, partida contra a CPU).
+  - Prêmio das semanas terminadas, top 10: Vitórias 600/400/300/150; Artilheiro 400/250/200/100. Lanterna não ganha.
+  - 1x1, 2x2, Jogar vs CPU e 2 jogadores não valem pontos. "Dia" = 00:00–23:59 de Brasília.
+- **Preços:** em `SHOP_ITEMS` e copiados em `PRECOS` no `turn-worker.js`. Mudou um, muda o outro e republica o Worker.
+- Compra com escrita condicional (ETag) em `compras/{uid}`: duas compras ao mesmo tempo não gastam o mesmo ponto.
+- Teste local: `LOJA_URL` aponta para `127.0.0.1:8787/loja` no localhost (Worker rodando no Node com `DB_URL`, `DB_NS` e `TEST_ADMIN=owner` contra o emulador).
+- Só usa skin quem comprou; item não comprado sai ao abrir o jogo (`Shop.load`).
+- O ranking semanal mostra medalhas para o 1º, 2º e 3º de Vitórias e Artilheiro (`drawMedal`).
 
 ## Plano: contas no online (decidido em 04/12/2026)
 - Conta obrigatória para o online, com login pelo Google (Firebase Auth) ou pelo Discord (o Worker troca o login do Discord por um custom token do Firebase). O login fica salvo até a pessoa clicar em "Sair".
