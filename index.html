@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.30';
+const VERSION = '3.31';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.31', data: '08/12', titulo: 'Provar antes de comprar', itens: ['Na loja, toque num item trancado para ver como ele fica no seu craque antes de comprar', 'Gostou? Toque de novo no item ou no botão Comprar', 'Gol e provocação que você está provando também aparecem no Ver no campo'] },
   { v: '3.30', data: '08/12', titulo: 'Pontos e loja', itens: ['A loja agora fica sempre no menu, para todo mundo', 'As skins agora são compradas com pontos: só usa quem comprou', 'Ganhe pontos na Ranqueada: 30 por vitória, 10 por derrota e mais 2 por gol (até 150 por dia)', 'Vencer o campeonato na Lendária vale 100 pontos, uma vez por dia', 'Os 10 primeiros do ranking da semana em Vitórias e Artilheiro ganham pontos', 'Quem jogou Ranqueada desde o começo já recebeu os pontos dessas partidas e o prêmio da semana passada', 'Na loja, toque num item trancado para comprar; o botão Como ganhar pontos explica tudo', 'O ranking ganhou medalhas para o 1º, 2º e 3º lugar'] },
   { v: '3.29', data: '07/12', titulo: 'Ranqueada, 1x1 e 2x2', itens: ['Os tipos de sala agora são Ranqueada, 1x1 (o antigo Amistoso) e 2x2', 'As partidas 2x2 entram no seu histórico', 'Meus números ganhou a aba 2x2', 'O ranking semanal continua só com a Ranqueada'] },
   { v: '3.28', data: '07/12', titulo: '2x2 no online', itens: ['Nova sala 2x2: duas duplas, 4 pessoas, cada uma no seu computador', 'Na criação da sala escolha o tipo 2x2; na sala, cada um pode trocar de lado enquanto houver vaga', 'A partida começa quando tiver 2 de cada lado', 'Uma setinha amarela mostra qual é o seu craque', 'O replay volta quando os 4 apertarem um comando ou depois de 30 segundos', 'Se alguém sair no meio, a partida acaba por W.O.', 'O 2x2 ainda não conta para o ranking'] },
@@ -2842,11 +2843,16 @@ const Menu = {
     });
     SHOP_ITEMS.filter(it => it.cat === cat).forEach((it, i) => {
       const x = 30, y = 196 + i * 52, w = 440, h = 44, foc = UI.focus === UI.count, on = Shop.using(it), rr = SHOP_RARITY[it.rar];
-      if (UI.button(ctx, '', x, y, w, h, { color: on ? '#2a9d8f' : undefined })) { if (Shop.has(it)) Shop.toggle(it); else { this.lojaBuy = it; Shop.erro = ''; } }
+      const prova = this.lojaProva === it;
+      if (UI.button(ctx, '', x, y, w, h, { color: on ? '#2a9d8f' : prova ? '#6a4c93' : undefined })) {
+        if (Shop.has(it)) { Shop.toggle(it); if (this.lojaProva && this.lojaProva.cat === it.cat) this.lojaProva = null; }
+        else if (prova) { this.lojaBuy = it; Shop.erro = ''; }
+        else { this.lojaProva = it; SkinFx.prev.length = 0; }
+      }
       const ly = y + h / 2 + (foc ? -1 : 1), col = foc ? OUTLINE : '#fff';
       ctx.beginPath(); ctx.arc(x + 20, ly, 7, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
       text(ctx, it.nome, x + 36, ly, 17, col, 'left', { lw: foc ? 0 : 3, stroke: !foc, maxWidth: 250 });
-      text(ctx, on ? '✔ usando' : Shop.has(it) ? 'comprado' : '🔒 ' + it.preco, x + w - 16, ly, 15, foc ? OUTLINE : on ? '#ffffff' : '#ffd60a', 'right', { lw: 3, stroke: !foc, font: FONT_UI, weight: 800 });
+      text(ctx, on ? '✔ usando' : Shop.has(it) ? 'comprado' : prova ? 'provando · ' + it.preco : '🔒 ' + it.preco, x + w - 16, ly, 15, foc ? OUTLINE : on ? '#ffffff' : '#ffd60a', 'right', { lw: 3, stroke: !foc, font: FONT_UI, weight: 800 });
     });
     Object.values(SHOP_RARITY).forEach((rr, i) => {
       const x = 60 + i * 130; ctx.beginPath(); ctx.arc(x, 466, 6, 0, TAU); ctx.fillStyle = rr.cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUTLINE; ctx.stroke();
@@ -2857,7 +2863,8 @@ const Menu = {
     drawPanel(ctx, px0, py0, pw, ph);
     ctx.save(); roundRect(ctx, px0 + 4, py0 + 4, pw - 8, ph - 8, 14); ctx.clip();
     const me = Account.ok() ? Account.profile : { n: 'Você' };
-    drawAvatar(ctx, me, px0 + 34, py0 + 32, 16); drawProfileFrame(ctx, Shop.moldura(), px0 + 34, py0 + 32, 16, t);
+    const sk = this.lojaSkin();
+    drawAvatar(ctx, me, px0 + 34, py0 + 32, 16); drawProfileFrame(ctx, sk.perfil || '', px0 + 34, py0 + 32, 16, t);
     text(ctx, me.n, px0 + 58, py0 + 26, 15, '#fff', 'left', { lw: 3, font: FONT_UI, weight: 800, maxWidth: 200 });
     if (Shop.titulo()) text(ctx, Shop.titulo(), px0 + 58, py0 + 44, 13, '#ffd60a', 'left', { lw: 3, font: FONT_UI, weight: 800 });
     ctx.save(); ctx.translate(px0 + pw / 2, py0 + ph - 58); ctx.scale(2.2, 2.2); ctx.translate(-480, -GROUND_Y);
@@ -2868,13 +2875,16 @@ const Menu = {
     SkinFx.draw(ctx, SkinFx.prev, true);
     drawShadow(ctx, b.x, GROUND_Y - b.y - b.r, b.r);
     drawPlayer(ctx, fp, b, t);
-    drawBall(ctx, b, null, Shop.eq.bola || '');
+    drawBall(ctx, b, null, sk.bola || '');
     SkinFx.draw(ctx, SkinFx.prev, false);
     SkinFx.target = null;
     ctx.restore(); ctx.restore();
+    const pr = this.lojaProva;
+    if (pr && UI.button(ctx, 'Comprar · ' + pr.preco, px0 + pw - 186, py0 + 12, 172, 36, { size: 16, color: '#2a9d8f' })) { this.lojaBuy = pr; Shop.erro = ''; }
+    if (pr) text(ctx, 'Provando: ' + pr.nome, px0 + pw - 100, py0 + 62, 13, '#e0c3ff', 'center', { lw: 3, font: FONT_UI, weight: 800, maxWidth: 220 });
     let d = UI.option(ctx, 'Craque', this.lojaChar.nome, px0 + 20, py0 + ph - 50, pw - 40, 38);
     if (d) { const i = all.indexOf(this.lojaChar); this.lojaChar = all[(i + d + all.length) % all.length]; }
-    if (UI.button(ctx, 'Voltar', 30, H - 58, 200, 42) || Input.consume('Escape')) { SkinFx.prev.length = 0; return g.go('main'); }
+    if (UI.button(ctx, 'Voltar', 30, H - 58, 200, 42) || Input.consume('Escape')) { SkinFx.prev.length = 0; this.lojaProva = null; return g.go('main'); }
     if ((cat === 'gol' || cat === 'provoca') && UI.button(ctx, 'Ver no campo', 250, H - 58, 220, 42, { color: '#2a7fb8' })) this.lojaStart();
     if (UI.button(ctx, 'Como ganhar pontos', W - 290, H - 58, 260, 42, { size: 17, color: '#c98a00' })) return g.go('pontos');
   },
@@ -2899,7 +2909,7 @@ const Menu = {
       if (UI.button(ctx, 'Como ganhar pontos', cx - 250, 330, 240, 46, { size: 17, color: '#c98a00' })) { fechar(); return g.go('pontos'); }
     } else {
       text(ctx, `Fica com ${Shop.pontos - it.preco} pontos depois da compra.`, cx, 290, 17, '#cdd6ff', 'center', o);
-      if (UI.button(ctx, 'Comprar', cx - 250, 330, 240, 46, { size: 19, color: '#2a9d8f' })) Shop.sync('comprar', { cat: it.cat, id: it.id }).then(d => { if (d && Shop.has(it)) { if (!Shop.using(it)) Shop.toggle(it); this.lojaBuy = null; AudioManager.play('menu_click'); } });
+      if (UI.button(ctx, 'Comprar', cx - 250, 330, 240, 46, { size: 19, color: '#2a9d8f' })) Shop.sync('comprar', { cat: it.cat, id: it.id }).then(d => { if (d && Shop.has(it)) { if (!Shop.using(it)) Shop.toggle(it); this.lojaBuy = null; this.lojaProva = null; AudioManager.play('menu_click'); } });
     }
     if (UI.button(ctx, 'Voltar', cx + 10, 330, 240, 46, { size: 18 }) || Input.consume('Escape')) fechar();
   },
@@ -2942,12 +2952,14 @@ const Menu = {
     }
     if (UI.button(ctx, 'Voltar', cx - 120, 492, 240, 40, { size: 17 }) || Input.consume('Escape')) return g.go(this.pontosVolta || 'loja');
   },
+  // skins da prévia: as que estou usando mais o item que estou provando
+  lojaSkin() { const p = this.lojaProva; return p ? Object.assign({}, Shop.eq, { [p.cat]: p.id }) : Shop.eq; },
   // jogador de mentira da prévia: anda de um lado para o outro
   lojaFake(t, x) {
     const vx = Math.cos(t * 0.9) * 54, f = this.lojaP || (this.lojaP = { r: P.HEAD_RADIUS, fx: {}, blinkPhase: 0, mood: 'happy', grounded: true,
       get restY() { return GROUND_Y - this.r - 18 * S; }, hasFx() { return false; }, isKicking() { return false; },
       footPos() { const f = this.facing, a = FOOT_REST_ANGLE, L = FOOT_LEN * S, hx = this.x - f * 4 * S, hy = this.y + this.r - 14 * S; return { x: hx + f * Math.sin(a) * L, y: hy + Math.cos(a) * L, a, hx, hy, L }; } });
-    f.char = this.lojaChar; f.skin = Shop.eq; f.y = f.restY; f.grounded = true; f.vy = 0;
+    f.char = this.lojaChar; f.skin = this.lojaSkin(); f.y = f.restY; f.grounded = true; f.vy = 0;
     if (x !== undefined) { f.x = x; f.vx = 0; f.facing = 1; return f; }
     f.x = 480 + Math.sin(t * 0.9) * 60; f.vx = vx; f.facing = vx >= 0 ? 1 : -1;
     const ph = t % 2.4; if (ph < 0.8) { f.y = f.restY - Math.sin(ph / 0.8 * Math.PI) * 24; f.grounded = false; f.vy = ph < 0.4 ? -1 : 1; } // pula de vez em quando
@@ -2963,7 +2975,7 @@ const Menu = {
   },
   lojaStart() {
     const g = this.g; this.lojaShow = performance.now() + 4200; SkinFx.clear();
-    const f = this.lojaFake(g.time, W / 2); f.dance = Shop.eq.provoca === 'danca';
+    const f = this.lojaFake(g.time, W / 2); f.dance = this.lojaSkin().provoca === 'danca';
     this.lojaOther = this.lojaRival(); this.lojaOther._rival = null;
     Skin.goal(g, f, g.goals[1], SkinFx.list, this.lojaOther);
   },

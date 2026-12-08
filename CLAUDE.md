@@ -66,6 +66,7 @@ Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
 - Compra com escrita condicional (ETag) em `compras/{uid}`: duas compras ao mesmo tempo não gastam o mesmo ponto.
 - Teste local: `LOJA_URL` aponta para `127.0.0.1:8787/loja` no localhost (Worker rodando no Node com `DB_URL`, `DB_NS` e `TEST_ADMIN=owner` contra o emulador).
 - Só usa skin quem comprou; item não comprado sai ao abrir o jogo (`Shop.load`).
+- Provar antes de comprar (desde a v3.31): o 1º toque num item trancado só mostra na prévia (`Menu.lojaProva`, `lojaSkin`); o 2º toque ou o botão Comprar abre a compra. A prova nunca vai para `Shop.eq`.
 - O ranking semanal mostra medalhas para o 1º, 2º e 3º de Vitórias e Artilheiro (`drawMedal`).
 
 ## Plano: contas no online (decidido em 04/12/2026)
