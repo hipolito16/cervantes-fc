@@ -47,7 +47,7 @@ Textos de Novidades:
 - Configurações de conta, pagamento e alertas de cobrança (Cloudflare, Firebase) são decisão do usuário.
 
 ## Campeonato
-6 partidas. A dificuldade inicial é escolhida antes da 1ª (`champCpu`): Fácil termina no Médio, Médio no Difícil, Difícil tem a final contra a Lendária. Na Lendária, todas as rodadas são lendárias e o adversário ganha velocidade e pulo: 100%, 102,5%, 105%, 107,5%, 110% e 120% (`CHAMP_LEGEND_BUFF`). Perdeu ou desistiu, o campeonato acaba: é preciso vencer as 6 seguidas (desde a v3.22).
+6 partidas. A dificuldade inicial é escolhida antes da 1ª (`champCpu`): Fácil termina no Médio, Médio no Difícil, Difícil tem a final contra a Lendária. Na Lendária, todas as rodadas são lendárias e o adversário ganha velocidade e pulo: 100%, 101,5%, 103%, 104,5%, 106% e 107,5% (`CHAMP_LEGEND_BUFF`; até a v3.33 eram 100%, 102,5%, 105%, 107,5%, 110% e 120%). Perdeu ou desistiu, o campeonato acaba: é preciso vencer as 6 seguidas (desde a v3.22).
 
 ## Regras da partida
 Desde a v3.27 não há tela de regras: toda partida (CPU, 2 jogadores e online) vai até 7 gols, com poderes e sem bola maluca (`RANKED_RULES`). Contra a CPU só se escolhe a dificuldade. A única exceção é o campeonato.
