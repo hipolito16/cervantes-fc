@@ -137,7 +137,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.34';
+const VERSION = '3.35';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +147,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.35', data: '09/12', titulo: 'Quem fez o gol', itens: ['O jogo passa a guardar quem fez cada gol nas partidas online'] },
   { v: '3.34', data: '09/12', titulo: 'Lendária mais justa', itens: ['A CPU Lendária do campeonato ficou um pouco mais fácil nas últimas rodadas'] },
   { v: '3.33', data: '08/12', titulo: 'Ranking de Pontos (a partir de 14/12/2026)', itens: ['A partir de segunda, 14/12/2026, o ranking de Vitórias vira ranking de Pontos, e toda semana começa do zero', 'Ganhar de quem tem mais pontos que você vale mais (até 32); ganhar de quem tem menos vale pouco. Quem perde, perde o mesmo tanto', 'Jogar várias vezes no mesmo dia contra a mesma pessoa vale cada vez menos', 'No Artilheiro, só contam os gols das 3 primeiras partidas do dia contra a mesma pessoa', 'Na loja, a vitória na Ranqueada passa a valer 20 pontos (derrota 10 e gol 2 continuam iguais)', 'O prêmio da semana na loja passa a seguir o ranking de Pontos'] },
   { v: '3.32', data: '08/12', titulo: 'Prêmio maior na Lendária', itens: ['Vencer o campeonato na Lendária agora vale 150 pontos (antes eram 100), uma vez por dia'] },
@@ -1125,7 +1126,7 @@ class Ball {
 const SIM_PF = ['x', 'y', 'vx', 'vy', 'r', 'grounded', 'kickT', 'kickCd', 'kickHit', 'kickBuffer', 'jumpCut', 'holdT', 'prevL', 'prevR', 'mood', 'moodT'];
 const SIM_BF = ['x', 'y', 'vx', 'vy', 'angle', 'spin', 'onGround', 'r'];
 const FX_KEYS = ['speed', 'jump', 'size', 'frozen', 'leg'];
-const SIM_MF = ['state', 'time', 'scoreL', 'scoreR', 'golden', 'goalT', 'pendingEnd', 'winner', 'wo', 'lastConceded', 'goalFrame', 'endFrame', 'replayDone', 'replayT', 'skipM'];
+const SIM_MF = ['state', 'time', 'scoreL', 'scoreR', 'golden', 'goalT', 'pendingEnd', 'winner', 'wo', 'lastConceded', 'goalFrame', 'endFrame', 'replayDone', 'replayT', 'skipM', 'gols'];
 const FOOT_REST_ANGLE = 0.54, FOOT_KICK_ANGLE = 2.0, FOOT_LEN = 23.3;
 const S = P.HEAD_RADIUS / 34; // escala do pé/chuteira em relação ao tamanho da cabeça
 class Player {
@@ -4060,6 +4061,7 @@ function drawAvatar(ctx, prof, x, y, r) {
 // a = gols de quem jogou na esquerda (u1), b = da direita (u2); q: 'r' Ranqueada, 'a' Amistoso
 const RANKED_RULES = { type: 'gols', duration: 3, target: 7, goalSize: 0, pitch: 0, powers: true, crazy: false, replay: true };
 const queueName = q => (q === 'r' ? 'Ranqueada' : q === 'd' ? '2x2' : '1x1'); // 'a' era o Amistoso (o código no banco continua 'a')
+// gols/{mid}: um caractere por gol, em ordem: lugar de quem tocou por último na bola (0 = u1 ... 3 = u4) ou x; gravado por quem gravou a partida
 // 2x2: relatos2/{mid}/{uid} { u1..u4, a, b, w?, t } e duplas/{mid} { u1..u4, c1..c4, a, b, w?, t } — u1 e u3 na esquerda, u2 e u4 na direita
 const Results = {
   start(r) {
@@ -4077,7 +4079,7 @@ const Results = {
     try { await r.started; await FB.req(rel + `${r.mid}/${FB.uid}`, 'PUT', fin); } catch (e) { return; }
     // o primeiro a ter os dois relatos prontos grava a partida; o outro encontra ela já gravada
     for (let i = 0; i < 8; i++) {
-      try { await FB.req(dst + r.mid, 'PUT', rec); return; } catch (e) { /* o relato dos outros ainda não chegou */ }
+      try { await FB.req(dst + r.mid, 'PUT', rec); if (m.gols) FB.req('gols/' + r.mid, 'PUT', m.gols).catch(() => {}); return; } catch (e) { /* o relato dos outros ainda não chegou */ }
       await new Promise(res => setTimeout(res, 1500 + i * 500));
       try { if (await FB.req(dst + r.mid)) return; } catch (e) { /* tenta de novo */ }
     }
@@ -5024,7 +5026,7 @@ class Game {
     this.applyRules(rules);
     this.match = { mode: cfg.mode, rules, state: 'ready', time: rules.duration * 60, scoreL: 0, scoreR: 0, golden: false,
       goalT: 0, goalAnim: 0, pendingEnd: false, banner: null, endT: 0, winner: null, lastScorer: null, wo: false,
-      lastConceded: null, goalFrame: -1, endFrame: -1, countT: 3, replayDone: false, replayT: 0, skipM: 0 };
+      lastConceded: null, goalFrame: -1, endFrame: -1, countT: 3, replayDone: false, replayT: 0, skipM: 0, gols: '' };
     this.ball.reset(); this.particles = []; this.acc = 0; this.excite = 0; this.toast = null; this.clearPowers(); this.squeezeT = 0;
     this.stopReplay(); this.rec = []; Narrator.stop();
     AudioManager.playMusic('music_game');
@@ -5045,6 +5047,7 @@ class Game {
   onGoal(side) {
     const m = this.match;
     if (side === 'left') m.scoreL++; else m.scoreR++;
+    const lt = this.pl().indexOf(this.ball.lastTouch); m.gols += lt < 0 ? 'x' : lt; // histórico: lugar de quem tocou por último (0..3) ou x
     const scorer = this.scorerOf(side), other = side === 'left' ? this.p2 : this.p1;
     m.state = 'goal'; m.goalT = m.mode === 'demo' ? 1.2 : CONFIG.MATCH.GOAL_PAUSE; m.goalAnim = 0; m.lastScorer = scorer;
     m.lastConceded = side === 'left' ? 'right' : 'left'; // lado de quem levou o gol

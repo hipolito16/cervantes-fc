@@ -108,6 +108,13 @@
         }
       }
     },
+    "gols": {
+      ".read": "auth != null",
+      "$mid": {
+        ".write": "auth != null && !data.exists() && ((root.child('partidas').child($mid).child('u1').val() === auth.uid || root.child('partidas').child($mid).child('u2').val() === auth.uid) && newData.val().length === root.child('partidas').child($mid).child('a').val() + root.child('partidas').child($mid).child('b').val() && newData.val().matches(/^[01x]+$/) || (root.child('duplas').child($mid).child('u1').val() === auth.uid || root.child('duplas').child($mid).child('u2').val() === auth.uid || root.child('duplas').child($mid).child('u3').val() === auth.uid || root.child('duplas').child($mid).child('u4').val() === auth.uid) && newData.val().length === root.child('duplas').child($mid).child('a').val() + root.child('duplas').child($mid).child('b').val() && newData.val().matches(/^[0-3x]+$/))",
+        ".validate": "newData.isString()"
+      }
+    },
     "partidas": {
       ".read": "auth != null",
       ".indexOn": [
