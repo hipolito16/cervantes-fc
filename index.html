@@ -136,7 +136,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.37';
+const VERSION = '3.38';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -146,6 +146,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.38', data: '10/12', titulo: 'Quem sai na frente no 2x2', itens: ['Na sala 2x2, cada dupla escolhe quem sai na frente e quem sai atrás no começo da partida e depois de cada gol', 'Use o botão Trocar frente/atrás na sala'] },
   { v: '3.37', data: '10/12', titulo: 'Som no meio da partida', itens: ['No menu do Esc durante a partida, dá para ligar e desligar a música e os efeitos sonoros'] },
   { v: '3.36', data: '10/12', titulo: 'Campo limpo depois do gol', itens: ['Depois de cada gol, todos os poderes somem do campo e a partida recomeça do zero'] },
   { v: '3.35', data: '09/12', titulo: 'Lendária de igual para igual', itens: ['No campeonato ♛ Lendário, os 6 adversários são lendários e correm e pulam igual a você, sem ficar mais rápidos a cada rodada'] },
@@ -3711,12 +3712,14 @@ const Menu = {
         if (!mb) { ctx.save(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(g.time * 4); text(ctx, 'Vaga livre', x, y, 15, '#fff', 'center', { lw: 3, font: FONT_UI, weight: 700 }); ctx.restore(); continue; }
         const ch = mb.me ? Net.myChar : Net.charFrom(mb.ch), u = mb.me ? Account.profile : Account.peek(mb.u);
         drawHead(ctx, ch, x - 110, y, 24, side === 'left' ? 1 : -1, { mood: mb.me ? 'happy' : 'normal' });
-        text(ctx, u ? u.n : ch.nome, x - 78, y, 15, mb.me ? '#7dff9a' : '#fff', 'left', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 190 });
+        text(ctx, u ? u.n : ch.nome, x - 78, y - 8, 15, mb.me ? '#7dff9a' : '#fff', 'left', { lw: 3, font: FONT_UI, weight: 700, maxWidth: 190 });
+        text(ctx, i === 0 ? 'Sai na frente' : 'Sai atrás', x - 78, y + 12, 12, '#cdd6ff', 'left', { lw: 3, font: FONT_UI, weight: 700 });
       }
     }
     text(ctx, 'VS', cx, 252, 34, '#ff5d5d', 'center', { lw: 6 });
     const meM = L.find(m => m.me);
-    if (meM && UI.button(ctx, 'Trocar de lado', cx - 110, 312, 220, 38, { size: 16 })) { if (host) Net.swap4(Net.sala.me()); else Net.sendMsg({ t: 'sw' }); }
+    if (meM && UI.button(ctx, 'Trocar de lado', cx - 230, 312, 220, 38, { size: 16 })) { if (host) Net.swap4(Net.sala.me()); else Net.sendMsg({ t: 'sw' }); }
+    if (meM && UI.button(ctx, 'Trocar frente/atrás', cx + 10, 312, 220, 38, { size: 16, disabled: L.filter(m => m.side === meM.side).length < 2 })) { if (host) Net.front4Swap(Net.sala.me()); else Net.sendMsg({ t: 'fr' }); }
     if (host) {
       const ok = Net.canStart4();
       note(ok ? 'Tudo pronto: 2 de cada lado.' : L.length < 4 ? `Esperando jogadores (${L.length} de 4)...` : 'Precisa ficar 2 de cada lado.', 368, ok ? '#7dff9a' : '#ffd60a', 15);
@@ -4496,7 +4499,9 @@ const Net = {
     const add = (id, pr, isMe) => { if (t[id] === 'left' || t[id] === 'right') list.push({ id, side: t[id], ch: pr.ch, u: pr.u, me: isMe }); };
     add(me, { ch: this.charPayload(this.myChar), u: FB.uid }, true);
     for (const p of this.others()) if (p.presence && (p.presence.role === 'host' || p.presence.role === 'guest')) add(p.peer, p.presence, false);
-    return list;
+    // quem sai na frente vem primeiro no seu lado (presence.fr: { left: id, right: id }; sem escolha, fica a ordem da lista)
+    const h = this.role === 'host' ? null : this.host(), F = (this.role === 'host' ? this.front4 : h && h.presence && h.presence.fr) || {};
+    return list.sort((a, b) => (b.id === F[b.side]) - (a.id === F[a.side]));
   },
   canStart4() { const L = this.members4(); return L.length === 4 && L.filter(x => x.side === 'left').length === 2; },
   // troca de lado (o anfitrião confere se cabe: 2 por lado)
@@ -4505,6 +4510,11 @@ const Net = {
     const to = cur === 'left' ? 'right' : 'left';
     if (Object.values(t).filter(v => v === to).length >= 2) return;
     t[id] = to; this.setPresence({ tm: Object.assign({}, t) });
+  },
+  // troca quem sai na frente no lado de quem pediu (precisa ter parceiro)
+  front4Swap(id) {
+    const side = this.team4[id], T = this.members4().filter(m => m.side === side); if (T.length < 2) return;
+    this.front4 = Object.assign({}, this.front4, { [side]: T[1].id }); this.setPresence({ fr: this.front4 });
   },
   // 2x2: limpa quem saiu da sala (fora da partida) e põe quem chegou no lado com menos gente
   sync4() {
@@ -4572,7 +4582,7 @@ const Net = {
       if (role === 'host' ? !hub : hub) { s.leave(); return role === 'host' ? 'taken' : 'empty'; }
       this.sala = s; this.code = code; this.role = role; this.joinedAt = performance.now(); this.curMatchId = null; this.hostLeft = null; this.rtt = 100;
       this.accepted = null; this.joined = role === 'host'; this.joinT = -1e9; this.flash = '';
-      this.duo = role === 'host' && this.queue === 'd'; this.acc4 = []; this.team4 = {}; s.setRelay(this.duo);
+      this.duo = role === 'host' && this.queue === 'd'; this.acc4 = []; this.team4 = {}; this.front4 = {}; s.setRelay(this.duo);
       s.onMsg((d, from) => this.onMsg(d, from));
       await s.presence({ role, ch: this.charPayload(this.myChar), u: FB.uid, m: null, q: role === 'host' ? this.queue : null });
       if (this.duo) this.sync4();
@@ -4630,7 +4640,7 @@ const Net = {
   async leave(msg) {
     if (this.role === 'host') this.unlist(false);
     if (this.rb) this.sendMsg({ t: 'q', id: this.rb.id, sl: this.rb.me }); // saiu no meio: W.O. na hora
-    const s = this.sala; this.sala = null; this.role = null; this.curMatchId = null; this.menuOpen = false; this.rb = null; this.accepted = null; this.guestKey = ''; this.joined = false; this.view = 'list'; this.duo = false; this.acc4 = []; this.team4 = {};
+    const s = this.sala; this.sala = null; this.role = null; this.curMatchId = null; this.menuOpen = false; this.rb = null; this.accepted = null; this.guestKey = ''; this.joined = false; this.view = 'list'; this.duo = false; this.acc4 = []; this.team4 = {}; this.front4 = {};
     this.status = msg || '';
     if (s) { try { await s.leave(); } catch (e) { /* já saiu */ } }
   },
@@ -4645,6 +4655,7 @@ const Net = {
       if (d.t === 'join') return this.duo ? this.onJoin4(d, from) : this.onJoin(d, from);
       if (this.duo ? !this.acc4.some(e => e.peer === from) : from !== this.accepted) return; // só os convidados aceitos jogam
       if (this.duo && d.t === 'sw' && !this.rb) return this.swap4(from);
+      if (this.duo && d.t === 'fr' && !this.rb) return this.front4Swap(from);
     } else if (d.t === 'acc') return this.onAcc(d);
     if (this.rb && d.id === this.rb.id) this.rb.onMsg(d, Number.isInteger(d.sl) ? d.sl : 1 - this.rb.me);
   },
