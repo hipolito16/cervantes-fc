@@ -50,7 +50,7 @@ Textos de Novidades:
 6 partidas. A dificuldade inicial é escolhida antes da 1ª (`champCpu`): Fácil termina no Médio, Médio no Difícil, Difícil tem a final contra a Lendária. Na Lendária, as 6 rodadas são contra a Lendária, sem aumento de velocidade ou pulo (desde a v3.35; antes havia `CHAMP_LEGEND_BUFF`). Perdeu ou desistiu, o campeonato acaba: é preciso vencer as 6 seguidas (desde a v3.22).
 
 ## Regras da partida
-Desde a v3.27 não há tela de regras: toda partida (CPU, 2 jogadores e online) vai até 7 gols, com poderes e sem bola maluca (`RANKED_RULES`). Contra a CPU só se escolhe a dificuldade. A única exceção é o campeonato.
+Desde a v3.27 não há tela de regras: toda partida (CPU, 2 jogadores e online) vai até 7 gols, com poderes e sem bola maluca (`RANKED_RULES`). Contra a CPU só se escolhe a dificuldade. A única exceção é o campeonato. Depois de cada gol, o reinício (`kickoff`) limpa todos os poderes do campo, inclusive os ícones (desde a v3.36).
 
 ## Campo
 Desde a v3.22 todas as partidas são no campo clássico, sem escolha de campo.
