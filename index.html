@@ -136,7 +136,7 @@ function champCpu(diff, round) {
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.36';
+const VERSION = '3.37';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -146,6 +146,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.37', data: '10/12', titulo: 'Som no meio da partida', itens: ['No menu do Esc durante a partida, dá para ligar e desligar a música e os efeitos sonoros'] },
   { v: '3.36', data: '10/12', titulo: 'Campo limpo depois do gol', itens: ['Depois de cada gol, todos os poderes somem do campo e a partida recomeça do zero'] },
   { v: '3.35', data: '09/12', titulo: 'Lendária de igual para igual', itens: ['No campeonato ♛ Lendário, os 6 adversários são lendários e correm e pulam igual a você, sem ficar mais rápidos a cada rodada'] },
   { v: '3.34', data: '09/12', titulo: 'Lendária mais justa', itens: ['A CPU Lendária do campeonato ficou um pouco mais fácil nas últimas rodadas'] },
@@ -3223,6 +3224,12 @@ const Menu = {
     text(ctx, '↑ ↓, rodinha do mouse ou arraste para rolar', W / 2, 528, 13, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
   },
 
+  // Música e Efeitos sonoros: usados em Opções e no menu do Esc durante a partida
+  somOpts(ctx, x, y, w, h, gap) {
+    const g = this.g, o = g.options;
+    if (UI.option(ctx, 'Música', o.music ? 'Ligada' : 'Desligada', x, y, w, h)) { o.music = !o.music; AudioManager.setMusicEnabled(o.music); g.saveOptions(); }
+    if (UI.option(ctx, 'Efeitos sonoros', o.sfx ? 'Ligados' : 'Desligados', x, y + gap, w, h)) { o.sfx = !o.sfx; AudioManager.setSfxEnabled(o.sfx); g.saveOptions(); if (o.sfx) AudioManager.play('menu_click'); }
+  },
   options(ctx) {
     const g = this.g, o = g.options;
     this.bg(ctx, 0.6);
@@ -3231,8 +3238,7 @@ const Menu = {
     const x = W / 2 - 230, w = 460, h = 46; let y = 110, d;
     d = UI.option(ctx, 'Duração da partida', o.duration + ' min', x, y, w, h); if (d) { o.duration = ((o.duration - 1 + d + 3) % 3) + 1; g.saveOptions(); g.saveRules(); } y += 56;
     d = UI.option(ctx, 'Dificuldade da CPU', DIFFS[o.difficulty].nome, x, y, w, h); if (d) { o.difficulty = g.nextDiff(d); g.saveOptions(); } y += 56;
-    d = UI.option(ctx, 'Música', o.music ? 'Ligada' : 'Desligada', x, y, w, h); if (d) { o.music = !o.music; AudioManager.setMusicEnabled(o.music); g.saveOptions(); } y += 56;
-    d = UI.option(ctx, 'Efeitos sonoros', o.sfx ? 'Ligados' : 'Desligados', x, y, w, h); if (d) { o.sfx = !o.sfx; AudioManager.setSfxEnabled(o.sfx); g.saveOptions(); if (o.sfx) AudioManager.play('menu_click'); } y += 56;
+    this.somOpts(ctx, x, y, w, h, 56); y += 112;
     const NARR = ['boleiro', 'gritao', false], ni = Math.max(0, NARR.indexOf(o.narrator));
     d = UI.option(ctx, 'Narrador', !Narrator.ok ? 'Sem voz neste navegador' : o.narrator ? Narrator.STYLES[o.narrator].nome : 'Desligado', x, y, w, h);
     if (d && Narrator.ok) {
@@ -3465,23 +3471,25 @@ const Menu = {
     if (m.mode === 'online') {
       // no online o menu não pausa: o jogo continua para os dois (seu boneco fica parado)
       const host = Net.role === 'host';
-      drawPanel(ctx, W / 2 - 210, 130, 420, 300);
-      this.title(ctx, 'MENU', 180, 44);
-      text(ctx, 'A partida continua enquanto o menu está aberto.', W / 2, 222, 15, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
-      if (UI.button(ctx, 'Continuar', W / 2 - 140, 250, 280, 46)) { Net.menuOpen = false; return; }
-      if (host && UI.button(ctx, 'Voltar para a sala', W / 2 - 140, 308, 280, 46)) { Net.hostBackToLobby(); return g.go('online'); }
-      if (UI.button(ctx, 'Desistir', W / 2 - 140, 366, 280, 46, { color: '#b23a48' })) { Net.leave(); return g.go('online'); }
+      drawPanel(ctx, W / 2 - 220, 76, 440, 416);
+      this.title(ctx, 'MENU', 126, 44);
+      text(ctx, 'A partida continua enquanto o menu está aberto.', W / 2, 166, 15, '#cdd6ff', 'center', { lw: 3, font: FONT_UI, weight: 700 });
+      if (UI.button(ctx, 'Continuar', W / 2 - 140, 190, 280, 46)) { Net.menuOpen = false; return; }
+      if (host && UI.button(ctx, 'Voltar para a sala', W / 2 - 140, 246, 280, 46)) { Net.hostBackToLobby(); return g.go('online'); }
+      if (UI.button(ctx, 'Desistir', W / 2 - 140, 302, 280, 46, { color: '#b23a48' })) { Net.leave(); return g.go('online'); }
+      this.somOpts(ctx, W / 2 - 195, 372, 390, 44, 52);
       return;
     }
     if (Input.consume('Escape')) return g.resume();
-    drawPanel(ctx, W / 2 - 190, 130, 380, 300);
-    this.title(ctx, 'PAUSADO', 180, 44);
-    if (UI.button(ctx, 'Continuar', W / 2 - 140, 226, 280, 46)) return g.resume();
+    drawPanel(ctx, W / 2 - 220, 86, 440, 388);
+    this.title(ctx, 'PAUSADO', 136, 44);
+    if (UI.button(ctx, 'Continuar', W / 2 - 140, 182, 280, 46)) return g.resume();
     // no campeonato não dá para recomeçar a partida: perdeu, acabou
-    if (m.mode !== 'champ' && UI.button(ctx, 'Reiniciar partida', W / 2 - 140, 284, 280, 46)) return g.startMatch(g.lastConfig);
+    if (m.mode !== 'champ' && UI.button(ctx, 'Reiniciar partida', W / 2 - 140, 240, 280, 46)) return g.startMatch(g.lastConfig);
     // contra a CPU, desistir é derrota com o placar do momento
-    if (m.mode === '2p') { if (UI.button(ctx, 'Sair para o menu', W / 2 - 140, 342, 280, 46)) return g.go('main'); }
-    else if (UI.button(ctx, 'Desistir', W / 2 - 140, 342, 280, 46, { color: '#b23a48' })) return g.forfeit();
+    if (m.mode === '2p') { if (UI.button(ctx, 'Sair para o menu', W / 2 - 140, 298, 280, 46)) return g.go('main'); }
+    else if (UI.button(ctx, 'Desistir', W / 2 - 140, 298, 280, 46, { color: '#b23a48' })) return g.forfeit();
+    this.somOpts(ctx, W / 2 - 195, 362, 390, 44, 52);
   },
 
   // online: o adversário não mandou os comandos a tempo (rede lenta) ou caiu
