@@ -128,16 +128,15 @@ const FONT_UI = '"Trebuchet MS","Segoe UI",Arial,sans-serif';
 const DIFFS = [{ nome: 'Fácil', skill: 0.2 }, { nome: 'Médio', skill: 0.55 }, { nome: 'Difícil', skill: 1.0 }, { nome: '♛ Lendária', skill: 1.0, legend: true }];
 // CPU de cada rodada do campeonato, pela dificuldade inicial:
 // Fácil sobe aos poucos até o Médio na final; Médio sobe até o Difícil; Difícil fica no Difícil e a final é contra a Lendária;
-// Lendária joga todas as rodadas e ganha velocidade e pulo extras (CHAMP_LEGEND_BUFF) a cada rodada.
-const CHAMP_LEGEND_BUFF = [1, 1.015, 1.03, 1.045, 1.06, 1.075];
+// Lendária joga todas as rodadas contra a Lendária, com a mesma velocidade e o mesmo pulo de sempre.
 function champCpu(diff, round) {
-  if (diff === 3) return { skill: 1, legend: true, buff: CHAMP_LEGEND_BUFF[round] };
-  if (diff === 2) return { skill: 1, legend: round === 5, buff: 1 };
-  return { skill: lerp(DIFFS[diff].skill, DIFFS[diff + 1].skill, round / 5), legend: false, buff: 1 };
+  if (diff === 3) return { skill: 1, legend: true };
+  if (diff === 2) return { skill: 1, legend: round === 5 };
+  return { skill: lerp(DIFFS[diff].skill, DIFFS[diff + 1].skill, round / 5), legend: false };
 }
 
 // ---------- versões (tela "Novidades"; a mais nova primeiro) ----------
-const VERSION = '3.34';
+const VERSION = '3.35';
 // O navegador guarda o index.html por uns minutos e o F5 pode abrir a versão velha.
 // Ao abrir, busca o arquivo direto do servidor (isso também renova o cache) e, se a versão for outra, recarrega uma vez.
 if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'reload' })
@@ -147,6 +146,7 @@ if (location.protocol.startsWith('http')) fetch(location.pathname, { cache: 'rel
     if (v && v !== VERSION && sessionStorage.getItem('cfc-atualizou') !== v) { sessionStorage.setItem('cfc-atualizou', v); location.reload(); }
   }).catch(() => {});
 const CHANGELOG = [
+  { v: '3.35', data: '09/12', titulo: 'Lendária de igual para igual', itens: ['No campeonato ♛ Lendário, os 6 adversários são lendários e correm e pulam igual a você, sem ficar mais rápidos a cada rodada'] },
   { v: '3.34', data: '09/12', titulo: 'Lendária mais justa', itens: ['A CPU Lendária do campeonato ficou um pouco mais fácil nas últimas rodadas'] },
   { v: '3.33', data: '08/12', titulo: 'Ranking de Pontos (a partir de 14/12/2026)', itens: ['A partir de segunda, 14/12/2026, o ranking de Vitórias vira ranking de Pontos, e toda semana começa do zero', 'Ganhar de quem tem mais pontos que você vale mais (até 32); ganhar de quem tem menos vale pouco. Quem perde, perde o mesmo tanto', 'Jogar várias vezes no mesmo dia contra a mesma pessoa vale cada vez menos', 'No Artilheiro, só contam os gols das 3 primeiras partidas do dia contra a mesma pessoa', 'Na loja, a vitória na Ranqueada passa a valer 20 pontos (derrota 10 e gol 2 continuam iguais)', 'O prêmio da semana na loja passa a seguir o ranking de Pontos'] },
   { v: '3.32', data: '08/12', titulo: 'Prêmio maior na Lendária', itens: ['Vencer o campeonato na Lendária agora vale 150 pontos (antes eram 100), uma vez por dia'] },
@@ -5017,7 +5017,6 @@ class Game {
     this.p2 = new Player(cfg.p2, 'right', two ? CONTROLS.p2 : null, duo ? 0.67 : 0);
     this.mates = duo ? [new Player(cfg.mates[0], 'left', null, 0.15), new Player(cfg.mates[1], 'right', null, 0.85)] : [];
     this.aiM = online ? [] : this.mates.map(q => new AI(q, cfg.skill ?? 0.55)); // fora do online os parceiros são CPU
-    if (cfg.buff > 1) this.p2.stats = Object.assign({}, this.p2.stats, { speed: this.p2.stats.speed * cfg.buff, jump: this.p2.stats.jump * cfg.buff });
     this.ai1 = null; this.ai2 = two || online ? null : (cfg.legend ? new LegendAI(this.p2) : new AI(this.p2, cfg.skill ?? 0.55));
     (online ? this.pl()[Net.slot] || this.p1 : this.p1).skin = Shop.eq; SkinFx.clear(); // minhas skins da loja (no online, as do adversário chegam em Net.begin)
     const rules = cfg.rules || this.rulesFromOptions();
